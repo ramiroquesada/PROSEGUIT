@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { useLicenses, useLicensesSummary, useCreateLicense, useUpdateLicense, useDeleteLicense, type Licencia } from '../hooks/useLicenses';
 import { LICENSE_STATUS_LABEL, LICENSE_STATUS_COLOR } from '../lib/license-status';
 import { Pencil, Trash2, Plus, Eye, EyeOff } from 'lucide-react';
@@ -10,6 +12,8 @@ import { usePageTitle } from '../hooks/usePageTitle';
 type ModalMode = 'crear' | 'editar' | null;
 
 export default function LicensesPage() {
+  const confirm = useConfirm();
+  const toast = useToast();
   usePageTitle('Licencias');
 
   const [page, setPage] = useState(1);
@@ -98,6 +102,8 @@ export default function LicensesPage() {
     setShowClave(false);
     setModal('editar');
   }
+
+  useEscapeKey(!!modal, closeModal);
 
   function closeModal() {
     setModal(null);
@@ -193,12 +199,12 @@ export default function LicensesPage() {
   }
 
   async function handleDelete(id: number) {
-    if (confirm('¿Eliminar esta licencia?')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-      } catch (err: any) {
-        alert('Error: ' + (err.message || 'No se pudo eliminar'));
-      }
+    if (!(await confirm({ title: '¿Eliminar esta licencia?', message: 'No se puede deshacer.', confirmLabel: 'Eliminar', danger: true }))) return;
+    try {
+      await deleteMutation.mutateAsync(id);
+      toast.success('Licencia eliminada');
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo eliminar'));
     }
   }
 

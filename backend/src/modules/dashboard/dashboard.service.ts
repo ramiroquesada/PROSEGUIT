@@ -14,6 +14,8 @@ export async function getStats() {
     equiposPrestados,
     totalOficinas,
     disponiblesUsados,
+    enStock,
+    stockARevisar,
   ] = await Promise.all([
     prisma.equipo.count(),
     prisma.equipo.count({ where: { estado: 'NUEVO' } }),
@@ -43,6 +45,20 @@ export async function getStats() {
         oficina: { tipo: 'STOCK' },
       },
     }),
+    // Todo lo que está físicamente en Stock y disponible (nuevos incluidos).
+    prisma.equipo.count({
+      where: {
+        estado: { notIn: ['PRESTADO', 'EN_SERVICIO_EXTERNO'] },
+        oficina: { tipo: 'STOCK' },
+      },
+    }),
+    prisma.equipo.count({
+      where: {
+        estado: { notIn: ['PRESTADO', 'EN_SERVICIO_EXTERNO'] },
+        oficina: { tipo: 'STOCK' },
+        stockEtapa: 'A_REVISAR',
+      },
+    }),
   ]);
 
   const prestamosActivos = equiposPrestados.length;
@@ -56,6 +72,8 @@ export async function getStats() {
     enDeposito,
     enServicioExterno,
     prestamosActivos,
+    enStock,
+    stockARevisar,
     totalUbicaciones: totalOficinas,
   };
 }

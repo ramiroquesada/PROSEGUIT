@@ -96,3 +96,8 @@ export function useAuth(): AuthState {
   }
   return context;
 }
+
+/** true si el usuario logueado es administrador (el backend igual valida cada pedido). */
+export function useIsAdmin(): boolean {
+  return useAuth().user?.rol === 'ADMIN';
+}

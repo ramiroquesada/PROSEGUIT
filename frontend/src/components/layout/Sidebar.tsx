@@ -31,9 +31,10 @@ const navItems = [
   { to: '/licencias', label: 'Licencias', icon: KeyRound },
   { to: '/historial', label: 'Historial', icon: ScrollText },
   { to: '/etiquetas', label: 'Etiquetas', icon: Tag },
-  { to: '/plantillas', label: 'Plantillas', icon: LayoutTemplate },
-  { to: '/tipos-equipo', label: 'Tipos de equipo', icon: Shapes },
-  { to: '/usuarios', label: 'Usuarios', icon: Users },
+  { to: '/plantillas', label: 'Plantillas', icon: LayoutTemplate, adminOnly: true },
+  { to: '/tipos-equipo', label: 'Tipos de equipo', icon: Shapes, adminOnly: true },
+  // Para un técnico es "Mi usuario": desde ahí cambia su contraseña.
+  { to: '/usuarios', label: 'Usuarios', techLabel: 'Mi usuario', icon: Users },
   { to: '/accesos', label: 'Accesos', icon: ShieldCheck, adminOnly: true },
 ];
 
@@ -89,7 +90,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 <span className={styles.navIcon}>
                   <Icon size={18} strokeWidth={1.75} />
                 </span>
-                {item.label}
+                {user?.rol !== 'ADMIN' && 'techLabel' in item && item.techLabel ? item.techLabel : item.label}
               </NavLink>
             );
           })}

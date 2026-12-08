@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { useParams, useNavigate } from 'react-router';
-import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock } from '../hooks/useEquipment';
+import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useStockReservation } from '../hooks/useEquipment';
 import type { Condicion } from '../lib/equipment-status';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, daysSince, getWarrantyStatus, getWarrantyDaysLeft } from '../lib/equipment-status';
 import { useEquipmentHistory } from '../hooks/useHistory';
@@ -9,7 +11,7 @@ import { useServiceProviders } from '../hooks/useLoans';
 import { useEquipmentLicenses, useCreateLicense, useDeleteLicense } from '../hooks/useLicenses';
 import { LICENSE_STATUS_LABEL, LICENSE_STATUS_COLOR } from '../lib/license-status';
 import { ACCION_LABEL, ACCION_COLOR } from '../lib/action-types';
-import { ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes } from 'lucide-react';
+import { ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket } from 'lucide-react';
 import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -18,12 +20,13 @@ import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 // ── Tipos de modal de acción ───────────────────────────────────────────────
-type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock';
+type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock' | 'reservar';
 
 interface ActionState {
   type: ActionType;
   motivo: string;
   comentario: string;
+  ticket: string;
   diagnostico: string;
   // Transfer
   ciudadId: string;
@@ -36,7 +39,7 @@ interface ActionState {
 }
 
 const INITIAL_ACTION: ActionState = {
-  type: 'transfer', motivo: '', comentario: '', diagnostico: '',
+  type: 'transfer', motivo: '', comentario: '', ticket: '', diagnostico: '',
   ciudadId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '',
 };
 
@@ -70,9 +73,10 @@ const ACCIONES_POR_ESTADO: Record<string, { type: ActionType; label: string; des
 // ── Acciones para equipos que están físicamente en Stock ─────────────────
 type AccionDef = { type: ActionType; label: string; desc: string; variant: string };
 
-function accionesStock(etapa: string | null): AccionDef[] {
+function accionesStock(etapa: string | null, reservado: boolean): AccionDef[] {
   return [
     { type: 'asignar', label: 'Asignar', desc: 'Entregar a una oficina', variant: 'primary' },
+    { type: 'reservar', label: reservado ? 'Cambiar reserva' : 'Reservar', desc: 'Separarlo para una oficina', variant: 'secondary' },
     etapa === 'A_REVISAR'
       ? { type: 'listo', label: 'Marcar como listo', desc: 'Ya se revisó, se puede entregar', variant: 'secondary' }
       : { type: 'revisar', label: 'Pasar a revisar', desc: 'Necesita revisión antes de entregar', variant: 'secondary' },
@@ -91,10 +95,19 @@ const ACCION_ICON: Record<ActionType, React.ComponentType<{ size?: number }>> = 
   listo:         PackageCheck,
   revisar:       PackageSearch,
   stock:         Boxes,
+  reservar:      Bookmark,
 };
 
 // ── Títulos y descripciones de modal ──────────────────────────────────────
 const MODAL_CONFIG: Record<ActionType, { title: string; motiLabel: string; placeholder: string; confirmLabel: string; confirmVariant: string; showDiagnostico?: boolean; motivoOptional?: boolean }> = {
+  reservar: {
+    title: 'Reservar para una oficina',
+    motiLabel: 'Nota (opcional)',
+    placeholder: 'Ej: Para el puesto nuevo de Tesorería, entregar el lunes',
+    confirmLabel: 'Guardar reserva',
+    confirmVariant: 'primary',
+    motivoOptional: true,
+  },
   asignar: {
     title: 'Asignar equipo del Stock',
     motiLabel: 'Motivo de la asignación *',
@@ -215,6 +228,8 @@ function ImageDescription({ imageId, equipoId, descripcion }: { imageId: number;
 }
 
 export default function EquipmentDetailPage() {
+  const confirm = useConfirm();
+  const toast = useToast();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const equipoId = Number(id);
@@ -234,6 +249,7 @@ export default function EquipmentDetailPage() {
   const returnServiceMutation = useReturnFromService();
   const stockStageMutation = useSetStockStage();
   const sendToStockMutation = useSendToStock();
+  const reservationMutation = useStockReservation();
   const uploadImageMutation = useUploadEquipmentImage();
   const deleteImageMutation = useDeleteEquipmentImage();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -266,7 +282,7 @@ export default function EquipmentDetailPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxUrl]);
 
-  const isPending = transferMutation.isPending || supportMutation.isPending || exitMutation.isPending || serviceMutation.isPending || returnServiceMutation.isPending || stockStageMutation.isPending || sendToStockMutation.isPending;
+  const isPending = transferMutation.isPending || supportMutation.isPending || exitMutation.isPending || serviceMutation.isPending || returnServiceMutation.isPending || stockStageMutation.isPending || sendToStockMutation.isPending || reservationMutation.isPending;
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -283,7 +299,7 @@ export default function EquipmentDetailPage() {
   async function handleCreateLicense(e: React.FormEvent) {
     e.preventDefault();
     if (!licenseForm.software.trim()) {
-      alert('El software es requerido');
+      toast.error('El software es requerido');
       return;
     }
     try {
@@ -301,6 +317,7 @@ export default function EquipmentDetailPage() {
         equipoId,
       });
       setLicenseModal(false);
+      toast.success('Licencia agregada');
       setLicenseForm({
         software: '',
         version: '',
@@ -314,17 +331,17 @@ export default function EquipmentDetailPage() {
         observacion: '',
       });
     } catch (err: any) {
-      alert('Error: ' + (err.message || 'No se pudo crear la licencia'));
+      toast.error(errorMessage(err, 'No se pudo crear la licencia'));
     }
   }
 
   async function handleDeleteLicense(licenseId: number) {
-    if (confirm('¿Eliminar esta licencia?')) {
-      try {
-        await deleteLicenseMutation.mutateAsync(licenseId);
-      } catch (err: any) {
-        alert('Error: ' + (err.message || 'No se pudo eliminar la licencia'));
-      }
+    if (!(await confirm({ title: '¿Eliminar esta licencia?', message: 'Se borra del equipo y no se puede deshacer.', confirmLabel: 'Eliminar', danger: true }))) return;
+    try {
+      await deleteLicenseMutation.mutateAsync(licenseId);
+      toast.success('Licencia eliminada');
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo eliminar la licencia'));
     }
   }
 
@@ -333,9 +350,36 @@ export default function EquipmentDetailPage() {
     const condicion = type === 'listo'
       ? (equipo?.condicion ?? 'BUENO')
       : type === 'stock' ? (equipo?.condicion ?? '') : '';
-    setAction({ ...INITIAL_ACTION, type, condicion });
+    // Asignar o cambiar la reserva arranca con la oficina reservada, si hay.
+    const reserva = (type === 'asignar' || type === 'reservar') && equipo?.reservadoPara
+      ? {
+        ciudadId: String(equipo.reservadoPara.seccion.ciudadId),
+        seccionId: String(equipo.reservadoPara.seccion.id),
+        oficinaId: String(equipo.reservadoPara.id),
+      }
+      : {};
+    const motivo = type === 'reservar' ? (equipo?.reservadoNota ?? '') : '';
+    setAction({ ...INITIAL_ACTION, type, condicion, motivo, ...reserva });
     setActionError('');
   }
+
+  async function handleReleaseReservation() {
+    if (!equipo?.reservadoPara) return;
+    if (!(await confirm({
+      title: 'Liberar la reserva',
+      message: `El equipo deja de estar reservado para ${equipo.reservadoPara.nombre} y queda libre en Stock.`,
+      confirmLabel: 'Liberar',
+    }))) return;
+    try {
+      await reservationMutation.mutateAsync({ id: equipoId, oficinaId: null });
+      toast.success('Reserva liberada');
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo liberar la reserva'));
+    }
+  }
+
+  useEscapeKey(!!action, closeAction);
+  useEscapeKey(licenseModal, () => setLicenseModal(false));
 
   function closeAction() { setAction(null); setActionError(''); }
 
@@ -351,13 +395,27 @@ export default function EquipmentDetailPage() {
 
     if (!MODAL_CONFIG[action.type].motivoOptional && !action.motivo.trim()) { setActionError('El motivo es obligatorio'); return; }
 
-    const base = { id: equipoId, motivo: action.motivo, comentario: action.comentario || undefined };
+    const base = {
+      id: equipoId,
+      motivo: action.motivo,
+      comentario: action.comentario || undefined,
+      ticket: action.ticket.trim() || undefined,
+    };
 
     try {
       switch (action.type) {
         case 'asignar':
           if (!action.oficinaId) { setActionError('Seleccioná la oficina de destino'); return; }
           await transferMutation.mutateAsync({ ...base, oficinaDestinoId: Number(action.oficinaId) });
+          break;
+        case 'reservar':
+          if (!action.oficinaId) { setActionError('Seleccioná la oficina'); return; }
+          await reservationMutation.mutateAsync({
+            id: equipoId,
+            oficinaId: Number(action.oficinaId),
+            nota: [action.motivo.trim(), action.comentario.trim()].filter(Boolean).join(' — ') || undefined,
+          });
+          toast.success('Reserva guardada');
           break;
         case 'listo':
         case 'revisar': {
@@ -366,6 +424,7 @@ export default function EquipmentDetailPage() {
             id: equipoId,
             etapa: action.type === 'listo' ? 'LISTO' : 'A_REVISAR',
             comentario: nota || undefined,
+            ticket: base.ticket,
             ...(action.type === 'listo' && action.condicion ? { condicion: action.condicion as Condicion } : {}),
           });
           break;
@@ -412,7 +471,7 @@ export default function EquipmentDetailPage() {
   const accionesDisponibles = !equipo
     ? []
     : enStock
-      ? accionesStock(equipo.stockEtapa)
+      ? accionesStock(equipo.stockEtapa, Boolean(equipo.reservadoPara))
       : (ACCIONES_POR_ESTADO[estadoReal] ?? []);
   const diasEnStock = enStock ? daysSince(equipo?.stockDesde ?? null) : null;
 
@@ -690,6 +749,19 @@ export default function EquipmentDetailPage() {
             {' '}Usá <strong>Asignar</strong> para entregarlo a una oficina.
           </div>
         )}
+        {enStock && equipo.reservadoPara && (
+          <div className={styles.reservaNotice}>
+            <Bookmark size={15} />
+            <span>
+              Reservado para <strong>{equipo.reservadoPara.nombre}</strong>
+              {equipo.reservadoDesde && ` desde el ${new Date(equipo.reservadoDesde).toLocaleDateString('es-UY')}`}
+              {equipo.reservadoNota && <> · {equipo.reservadoNota}</>}
+            </span>
+            <button type="button" className={styles.reservaRelease} onClick={handleReleaseReservation} disabled={reservationMutation.isPending}>
+              Liberar
+            </button>
+          </div>
+        )}
         {estadoReal === 'NUEVO' && !enStock && (
           <div className={styles.nuevoNotice}>
             Equipo nuevo en Mantenimiento. La <strong>SALIDA</strong> lo enviará a su oficina asignada.
@@ -805,6 +877,10 @@ export default function EquipmentDetailPage() {
                         </span>
                       </div>
                       <p className={styles.timelineMotivo}>{entry.motivo}</p>
+                      {entry.comentario && <p className={styles.timelineComentario}>{entry.comentario}</p>}
+                      {entry.ticket && (
+                        <span className={styles.timelineTicket}><Ticket size={11} /> Ticket {entry.ticket}</span>
+                      )}
                       {entry.metadata?.cambios && <EditChanges cambios={entry.metadata.cambios} />}
                       {(entry.oficinaOrigen || entry.oficinaDestino) && (
                         <p className={styles.timelineUbicacion}>
@@ -861,6 +937,21 @@ export default function EquipmentDetailPage() {
                 <LocationCascadeSelect
                   required
                   excludeOfficeTypes={['MANTENIMIENTO', 'STOCK']}
+                  value={{ ciudadId: action.ciudadId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
+                  onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
+                  onError={(msg) => setActionError(msg)}
+                />
+              )}
+
+              {action.type === 'reservar' && (
+                <div className={styles.entradaInfo}>
+                  El equipo sigue en <strong>Stock</strong>, pero queda marcado para esa oficina así nadie lo entrega a otra. La reserva se borra sola cuando se asigna.
+                </div>
+              )}
+              {action.type === 'reservar' && (
+                <LocationCascadeSelect
+                  required
+                  excludeOfficeTypes={['MANTENIMIENTO', 'STOCK', 'DEPOSITO']}
                   value={{ ciudadId: action.ciudadId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
                   onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
                   onError={(msg) => setActionError(msg)}
@@ -938,17 +1029,33 @@ export default function EquipmentDetailPage() {
                 />
               </div>
 
-              {/* Comentario opcional */}
-              <div className={styles.field}>
-                <label className={styles.label}>Comentario adicional</label>
-                <input
-                  type="text"
-                  name="comentario"
-                  value={action.comentario}
-                  onChange={handleActionChange}
-                  className={styles.input}
-                  placeholder="Observaciones opcionales..."
-                />
+              {/* Comentario y ticket opcionales */}
+              <div className={styles.fieldRow}>
+                <div className={styles.field}>
+                  <label className={styles.label}>Comentario adicional</label>
+                  <input
+                    type="text"
+                    name="comentario"
+                    value={action.comentario}
+                    onChange={handleActionChange}
+                    className={styles.input}
+                    placeholder="Observaciones opcionales..."
+                  />
+                </div>
+                {action.type !== 'reservar' && (
+                  <div className={styles.field}>
+                    <label className={styles.label}>Nº de ticket</label>
+                    <input
+                      type="text"
+                      name="ticket"
+                      value={action.ticket}
+                      onChange={handleActionChange}
+                      className={styles.input}
+                      placeholder="Opcional"
+                      maxLength={50}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className={styles.modalActions}>

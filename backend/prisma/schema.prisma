@@ -51,6 +51,7 @@ model Oficina {
 
   equipos           Equipo[]           @relation("EquipoUbicacionActual")
   equiposAsignados  Equipo[]           @relation("EquipoOficinaAsignada")
+  equiposReservados Equipo[]           @relation("EquipoReservadoPara")
   usuarios          Usuario[]
   funcionarios      Funcionario[]
   historialOrigen   Historial[]        @relation("HistorialOrigen")
@@ -178,6 +179,11 @@ model Equipo {
   stockEtapa        EtapaStock?      @map("stock_etapa")
   stockDesde        DateTime?        @map("stock_desde")
   condicion         CondicionEquipo?
+  /// Reserva dentro del Stock: para qué oficina se separó el equipo (se borra al salir del Stock).
+  reservadoParaId   Int?             @map("reservado_para_id")
+  reservadoPara     Oficina?         @relation("EquipoReservadoPara", fields: [reservadoParaId], references: [id], onDelete: SetNull)
+  reservadoNota     String?          @map("reservado_nota") @db.VarChar(200)
+  reservadoDesde    DateTime?        @map("reservado_desde")
   v1Id              Int?             @map("v1_id")
 
   historial         Historial[]
@@ -244,6 +250,8 @@ model Historial {
   usuario          Usuario    @relation(fields: [usuarioId], references: [id])
   motivo           String     @db.Text
   comentario       String?    @db.Text
+  /// Nº de ticket de la mesa de ayuda asociado a la acción.
+  ticket           String?    @db.VarChar(50)
   fecha            DateTime   @default(now())
   metadata         Json       @default("{}") @db.JsonB
 
@@ -252,6 +260,7 @@ model Historial {
   @@index([usuarioId])
   @@index([accion])
   @@index([fecha(sort: Desc)])
+  @@index([ticket])
   @@map("historial")
 }
 

@@ -9,6 +9,9 @@ export interface DashboardStats {
   enServicioExterno: number;
   equiposNuevos: number;
   prestamosActivos: number;
+  /** Equipos disponibles en Stock (nuevos incluidos). */
+  enStock: number;
+  stockARevisar: number;
   totalUbicaciones: number;
 }
 

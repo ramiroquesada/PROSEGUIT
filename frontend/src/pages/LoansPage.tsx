@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useLoans, useCreateLoan, useReturnLoan } from '../hooks/useLoans';
 import { useLocationTree } from '../hooks/useLocations';
 import { api } from '../lib/api-client';
@@ -44,6 +45,8 @@ export default function LoansPage() {
     setModalError('');
     setModal('devolucion');
   }
+
+  useEscapeKey(!!modal, closeModal);
 
   function closeModal() { setModal(null); setModalError(''); setSelectedLoanId(null); }
 

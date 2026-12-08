@@ -108,6 +108,9 @@ interface Equipment {
   stockEtapa: StockEtapa | null;
   stockDesde: string | null;
   condicion: Condicion | null;
+  reservadoPara: { id: number; nombre: string; seccion: { id: number; nombre: string; ciudadId: number } } | null;
+  reservadoNota: string | null;
+  reservadoDesde: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -124,6 +127,9 @@ export interface StockItem {
   condicion: Condicion | null;
   garantiaHasta: string | null;
   createdAt: string;
+  reservadoPara: { id: number; nombre: string } | null;
+  reservadoNota: string | null;
+  reservadoDesde: string | null;
   tipoEquipo: { id: number; nombre: string };
   template: { id: number; nombre: string; marca: string | null } | null;
 }
@@ -140,8 +146,22 @@ export function useStock() {
 export function useSetStockStage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; etapa: StockEtapa; comentario?: string; condicion?: Condicion }) =>
+    mutationFn: ({ id, ...data }: { id: number; etapa: StockEtapa; comentario?: string; ticket?: string; condicion?: Condicion }) =>
       api.patch(`/equipment/${id}/stock-stage`, data),
+    onSuccess: (_data, { id }) => {
+      qc.invalidateQueries({ queryKey: ['equipment'] });
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+/** Reserva un equipo del Stock para una oficina (oficinaId null = liberar). */
+export function useStockReservation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: number; oficinaId: number | null; nota?: string }) =>
+      api.patch(`/equipment/${id}/stock-reservation`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
@@ -154,7 +174,7 @@ export function useSetStockStage() {
 export function useSendToStock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; condicion?: Condicion }) =>
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion }) =>
       api.post(`/equipment/${id}/send-to-stock`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
@@ -167,7 +187,7 @@ export function useSendToStock() {
 export function useTransferEquipment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; oficinaDestinoId: number; motivo: string; comentario?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string }) =>
       api.post(`/equipment/${id}/transfer`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment', id] });
@@ -181,7 +201,7 @@ export function useTransferEquipment() {
 export function useSendToSupport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string }) =>
       api.post(`/equipment/${id}/send-to-support`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
@@ -194,7 +214,7 @@ export function useSendToSupport() {
 export function useExitEquipment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string }) =>
       api.post(`/equipment/${id}/exit`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment', id] });
@@ -208,7 +228,7 @@ export function useExitEquipment() {
 export function useSendToService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; servicioId: number; motivo: string; comentario?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; servicioId: number; motivo: string; comentario?: string; ticket?: string }) =>
       api.post(`/equipment/${id}/send-to-service`, data),
     onSuccess: (_data, { id }) => {
       // Prefijo completo: refresca ficha, listado, stock y panel de ubicaciones
@@ -222,7 +242,7 @@ export function useSendToService() {
 export function useReturnFromService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; diagnostico?: string; comentario?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; diagnostico?: string; comentario?: string; ticket?: string }) =>
       api.post(`/equipment/${id}/return-from-service`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });

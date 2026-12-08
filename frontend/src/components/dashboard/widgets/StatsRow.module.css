@@ -121,3 +121,9 @@
 @media (width < 768px) {
   .statsGrid { grid-template-columns: repeat(2, 1fr); gap: var(--space-sm); }
 }
+
+.statHint {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-warning);
+}

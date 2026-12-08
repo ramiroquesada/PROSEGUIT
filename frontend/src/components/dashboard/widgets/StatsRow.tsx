@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import {
-  CheckCircle2, Wrench, Package, Sparkles,
-  ArrowLeftRight, MapPin,
+  CheckCircle2, Wrench, Package, Boxes,
+  ArrowLeftRight, Truck,
 } from 'lucide-react';
 import type { DashboardStats } from '../../../hooks/useDashboard';
 import styles from './StatsRow.module.css';
@@ -41,12 +41,13 @@ export default function StatsRow({ stats, loading }: StatsRowProps) {
         onClick={() => navigate('/equipos?estado=EN_DEPOSITO')}
       />
       <StatCard
-        label="Nuevos"
-        value={stats?.equiposNuevos}
+        label="En Stock"
+        value={stats?.enStock}
+        hint={stats?.stockARevisar ? `${stats.stockARevisar} a revisar` : undefined}
         loading={loading}
         color="indigo"
-        icon={<Sparkles size={20} strokeWidth={1.75} />}
-        onClick={() => navigate('/equipos?estado=NUEVO')}
+        icon={<Boxes size={20} strokeWidth={1.75} />}
+        onClick={() => navigate('/stock')}
       />
       <StatCard
         label="Préstamos Activos"
@@ -57,20 +58,21 @@ export default function StatsRow({ stats, loading }: StatsRowProps) {
         onClick={() => navigate('/prestamos')}
       />
       <StatCard
-        label="Ubicaciones"
-        value={stats?.totalUbicaciones}
+        label="Servicio externo"
+        value={stats?.enServicioExterno}
         loading={loading}
         color="purple"
-        icon={<MapPin size={20} strokeWidth={1.75} />}
-        onClick={() => navigate('/ubicaciones')}
+        icon={<Truck size={20} strokeWidth={1.75} />}
+        onClick={() => navigate('/equipos?estado=EN_SERVICIO_EXTERNO')}
       />
     </div>
   );
 }
 
-function StatCard({ label, value, loading, color, icon, onClick }: {
+function StatCard({ label, value, hint, loading, color, icon, onClick }: {
   label: string;
   value: number | undefined;
+  hint?: string;
   loading: boolean;
   color: string;
   icon: React.ReactNode;
@@ -85,6 +87,7 @@ function StatCard({ label, value, loading, color, icon, onClick }: {
       <div className={styles.statBody}>
         <span className={styles.statValue}>{loading ? '—' : (value ?? 0)}</span>
         <span className={styles.statLabel}>{label}</span>
+        {hint && <span className={styles.statHint}>{hint}</span>}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
   sendToSupportSchema,
   sendToServiceSchema,
   stockStageSchema,
+  stockReservationSchema,
   sendToStockSchema,
   updateEquipmentSchema,
 } from '@proseguit/shared';
@@ -88,6 +89,7 @@ router.post('/:id/exit', validate(sendToSupportSchema), controller.exitHandler);
 router.post('/:id/send-to-service', validate(sendToServiceSchema), controller.sendToServiceHandler);
 router.post('/:id/send-to-stock', validate(sendToStockSchema), controller.sendToStockHandler);
 router.patch('/:id/stock-stage', validate(stockStageSchema), controller.stockStageHandler);
+router.patch('/:id/stock-reservation', validate(stockReservationSchema), controller.stockReservationHandler);
 router.post('/:id/return-from-service', validate(returnFromServiceSchema), controller.returnFromServiceHandler);
 router.post('/:id/images', upload.single('image'), verifyUploadedImage, controller.uploadImageHandler);
 router.delete('/:id/images/:imageId', controller.deleteImageHandler);

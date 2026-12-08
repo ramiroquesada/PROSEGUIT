@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useRowLink } from '../hooks/useRowLink';
+import { useSearchParams } from 'react-router';
 import { Search, X, Plus, Minus, ChevronDown, Tags, PackagePlus } from 'lucide-react';
 import { useSupplies, useSupplyCategories, useSupplyMovements, type Insumo, type TipoMovimiento } from '../hooks/useSupplies';
 import { MOVIMIENTO_OPTIONS, formatFecha, pluralUnidad } from '../lib/supply-movements';
@@ -57,7 +58,7 @@ export default function SuppliesPage() {
 // ── Vista de stock ──────────────────────────────────────────────────────────
 
 function StockView() {
-  const navigate = useNavigate();
+  const rowLink = useRowLink();
   const [verBajas, setVerBajas] = useState(false);
   const { data, isLoading, isError } = useSupplies(verBajas);
   const { data: categorias } = useSupplyCategories();
@@ -155,7 +156,7 @@ function StockView() {
                         {g.items.map((i) => {
                           const ultimo = i.movimientos?.[0];
                           return (
-                            <tr key={i.id} data-link="true" onClick={() => navigate(`/insumos/${i.id}`)}>
+                            <tr key={i.id} {...rowLink(`/insumos/${i.id}`)}>
                               <td>
                                 <span className={styles.itemName}>{i.nombre}</span>
                                 {!i.activo && <span className={styles.inactive}>(dado de baja)</span>}

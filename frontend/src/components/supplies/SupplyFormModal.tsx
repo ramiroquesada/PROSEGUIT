@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useNavigate } from 'react-router';
 import {
   useSupplyCategories, useCreateSupplyCategory, useCreateSupply, useUpdateSupply, type Insumo,
@@ -16,6 +17,7 @@ interface Props {
 const NUEVA = '__nueva__';
 
 export default function SupplyFormModal({ insumo, categoriaInicial, onClose }: Props) {
+  useEscapeKey(true, onClose);
   const navigate = useNavigate();
   const { data: categorias } = useSupplyCategories();
   const createCategory = useCreateSupplyCategory();

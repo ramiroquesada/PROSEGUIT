@@ -1,5 +1,6 @@
 import { useLocation, useParams } from 'react-router';
-import { Menu } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
+import { abrirBusqueda } from './CommandPalette';
 import { useEquipmentDetail } from '../../hooks/useEquipment';
 import { useSupply } from '../../hooks/useSupplies';
 import styles from './Header.module.css';
@@ -99,6 +100,11 @@ export default function Header({ onMenuToggle }: HeaderProps) {
         </div>
       </div>
 
+      <button type="button" className={styles.searchBtn} onClick={abrirBusqueda} title="Búsqueda global (Ctrl+K)">
+        <Search size={15} />
+        <span className={styles.searchLabel}>Buscar equipo, oficina…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
     </header>
   );
 }

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useRowLink } from '../hooks/useRowLink';
+import { Link, useSearchParams } from 'react-router';
 import { useHistory } from '../hooks/useHistory';
 import { ACCION_OPTIONS, ACCION_COLOR } from '../lib/action-types';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -8,13 +9,28 @@ import { usePageTitle } from '../hooks/usePageTitle';
 
 export default function HistoryPage() {
   usePageTitle('Historial');
-  const navigate = useNavigate();
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState({
-    accion: '', search: '', desde: '', hasta: '',
-  });
+  const rowLink = useRowLink();
+  // Los filtros viven en la URL: sobreviven al volver desde una ficha y se pueden compartir.
+  const [params, setParams] = useSearchParams();
+  const filters = {
+    accion: params.get('accion') ?? '',
+    search: params.get('q') ?? '',
+    desde: params.get('desde') ?? '',
+    hasta: params.get('hasta') ?? '',
+  };
+  const page = Math.max(1, Number(params.get('page')) || 1);
 
-  const { data, isLoading } = useHistory({
+  // La búsqueda se escribe local y se aplica 300 ms después de dejar de tipear.
+  const [searchInput, setSearchInput] = useState(filters.search);
+  useEffect(() => { setSearchInput(filters.search); }, [filters.search]);
+  useEffect(() => {
+    if (searchInput.trim() === filters.search) return;
+    const t = setTimeout(() => setFilter('q', searchInput.trim()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
+  const { data, isLoading, isFetching } = useHistory({
     page,
     limit: 30,
     accion: filters.accion || undefined,
@@ -23,14 +39,31 @@ export default function HistoryPage() {
     hasta: filters.hasta || undefined,
   });
 
+  function setFilter(name: string, value: string) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(name, value); else next.delete(name);
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  }
+
+  function setPage(p: number) {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (p > 1) next.set('page', String(p)); else next.delete('page');
+      return next;
+    });
+    window.scrollTo({ top: 0 });
+  }
+
   function handleFilter(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-    setFilters((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-    setPage(1);
+    setFilter(e.target.name, e.target.value);
   }
 
   function handleClear() {
-    setFilters({ accion: '', search: '', desde: '', hasta: '' });
-    setPage(1);
+    setSearchInput('');
+    setParams(new URLSearchParams(), { replace: true });
   }
 
   const hasFilters = filters.accion || filters.search || filters.desde || filters.hasta;
@@ -41,7 +74,10 @@ export default function HistoryPage() {
         <div>
           <h2 className={styles.pageTitle}>Historial Global</h2>
           {data && (
-            <p className={styles.subtitle}>{data.pagination.total.toLocaleString('es-UY')} registros en total</p>
+            <p className={styles.subtitle}>
+              {data.pagination.total.toLocaleString('es-UY')} {hasFilters ? 'registros con estos filtros' : 'registros en total'}
+              {isFetching && ' · actualizando…'}
+            </p>
           )}
         </div>
       </div>
@@ -52,10 +88,10 @@ export default function HistoryPage() {
           <label className={styles.filterLabel}>Buscar</label>
           <input
             type="text"
-            name="search"
-            value={filters.search}
-            onChange={handleFilter}
-            placeholder="Serie, motivo, comentario..."
+            name="q"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Serie, motivo, comentario, ticket..."
             className={styles.searchInput}
           />
         </div>
@@ -105,7 +141,7 @@ export default function HistoryPage() {
                   <tr
                     key={entry.id}
                     className={styles.row}
-                    onClick={() => entry.equipo && navigate(`/equipos/${entry.equipo.id}`)}
+                    {...rowLink(entry.equipo && `/equipos/${entry.equipo.id}`)}
                     data-clickable={Boolean(entry.equipo)}
                   >
                     <td className={styles.fecha}>
@@ -128,7 +164,9 @@ export default function HistoryPage() {
                     <td>
                       {entry.equipo ? (
                         <span className={styles.equipoCell}>
-                          <span className={styles.serie}>Serie {entry.equipo.serie}</span>
+                          <Link to={`/equipos/${entry.equipo.id}`} className={styles.serie} onClick={(e) => e.stopPropagation()}>
+                            Serie {entry.equipo.serie}
+                          </Link>
                           {entry.equipo.modelo && <span className={styles.modelo}>{entry.equipo.modelo}</span>}
                         </span>
                       ) : <span className={styles.muted}>—</span>}
@@ -143,6 +181,7 @@ export default function HistoryPage() {
                       {entry.comentario && (
                         <span className={styles.comentario}>{entry.comentario}</span>
                       )}
+                      {entry.ticket && <span className={styles.ticket}>Ticket {entry.ticket}</span>}
                     </td>
                     <td>
                       <div className={styles.ubicacionCell}>
@@ -180,11 +219,11 @@ export default function HistoryPage() {
 
           {data && data.pagination.totalPages > 1 && (
             <div className={styles.pagination}>
-              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className={styles.pageBtn}>← Anterior</button>
+              <button disabled={page <= 1} onClick={() => setPage(page - 1)} className={styles.pageBtn}>← Anterior</button>
               <span className={styles.pageInfo}>
                 Página {data.pagination.page} de {data.pagination.totalPages}
               </span>
-              <button disabled={page >= data.pagination.totalPages} onClick={() => setPage((p) => p + 1)} className={styles.pageBtn}>Siguiente →</button>
+              <button disabled={page >= data.pagination.totalPages} onClick={() => setPage(page + 1)} className={styles.pageBtn}>Siguiente →</button>
             </div>
           )}
         </>

@@ -39,6 +39,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** Rutas de administración: un técnico que entra por URL vuelve al inicio. */
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user } = use(AuthContext)!;
+  if (user?.rol !== 'ADMIN') return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
 function GuestRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = use(AuthContext)!;
   if (isAuthenticated) return <Navigate to="/" replace />;
@@ -75,10 +82,10 @@ export default function App() {
           <Route path="ubicaciones" element={<LocationsPage />} />
           <Route path="historial" element={<HistoryPage />} />
           <Route path="etiquetas" element={<LabelsPage />} />
-          <Route path="plantillas" element={<TemplatesPage />} />
-          <Route path="tipos-equipo" element={<EquipmentTypesPage />} />
+          <Route path="plantillas" element={<AdminRoute><TemplatesPage /></AdminRoute>} />
+          <Route path="tipos-equipo" element={<AdminRoute><EquipmentTypesPage /></AdminRoute>} />
           <Route path="usuarios" element={<UsersPage />} />
-          <Route path="accesos" element={<AccessLogPage />} />
+          <Route path="accesos" element={<AdminRoute><AccessLogPage /></AdminRoute>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

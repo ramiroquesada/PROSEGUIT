@@ -41,7 +41,7 @@ vi.mock('../../utils/prisma.js', () => ({
   },
 }));
 
-import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo } from './equipment.service.js';
+import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
@@ -1118,5 +1118,61 @@ describe('diffEquipo', () => {
 
   it('trata "" y null como vacío', () => {
     expect(diffEquipo({ mac: null }, { mac: '' })).toEqual({});
+  });
+});
+
+describe('setStockReservation', () => {
+  const enStock = { id: 1, oficinaId: 50, reservadoParaId: null, reservadoDesde: null, oficina: { id: 50, tipo: 'STOCK' }, reservadoPara: null };
+
+  it('reserva para una oficina común y lo deja en el historial', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(enStock);
+    mockPrisma.oficina.findUnique.mockResolvedValue({ id: 7, nombre: 'Tesorería', tipo: 'OFICINA' });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await setStockReservation(1, { oficinaId: 7, nota: '  puesto nuevo ' }, 99);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data.reservadoParaId).toBe(7);
+    expect(data.reservadoNota).toBe('puesto nuevo');
+    expect(data.reservadoDesde).toBeInstanceOf(Date);
+    expect(data.historial.create).toMatchObject({ accion: 'CAMBIO_ESTADO', motivo: 'Reservado para Tesorería' });
+  });
+
+  it('rechaza equipos que no están en Stock', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ ...enStock, oficina: { id: 3, tipo: 'OFICINA' } });
+    await expect(setStockReservation(1, { oficinaId: 7 }, 99)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('rechaza reservar para Depósito o Mantenimiento', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(enStock);
+    mockPrisma.oficina.findUnique.mockResolvedValue({ id: 8, nombre: 'Depósito', tipo: 'DEPOSITO' });
+    await expect(setStockReservation(1, { oficinaId: 8 }, 99)).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockPrisma.equipo.update).not.toHaveBeenCalled();
+  });
+
+  it('libera la reserva', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ ...enStock, reservadoParaId: 7, reservadoPara: { nombre: 'Tesorería' } });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await setStockReservation(1, { oficinaId: null }, 99);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ reservadoParaId: null, reservadoNota: null, reservadoDesde: null });
+    expect(data.historial.create.motivo).toContain('Tesorería');
+  });
+
+  it('al asignar desde Stock se borra la reserva', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, estado: 'NUEVO', oficinaId: 50, oficinaAsignadaId: 50, reservadoParaId: 7,
+      oficina: { id: 50, tipo: 'STOCK' },
+    });
+    mockPrisma.oficina.findUnique.mockResolvedValue({ id: 7, nombre: 'Tesorería', tipo: 'OFICINA' });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await transferEquipment(1, { oficinaDestinoId: 7, motivo: 'Entrega', ticket: 'HD-123' }, 99);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data.reservadoParaId).toBeNull();
+    expect(data.historial.create.ticket).toBe('HD-123');
   });
 });

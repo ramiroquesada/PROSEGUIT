@@ -64,7 +64,7 @@ function entradaAStock(etapa: EtapaStock) {
 }
 
 /** Campos de stock al salir físicamente de la oficina de Stock. */
-const SALIDA_DE_STOCK = { stockEtapa: null, stockDesde: null };
+const SALIDA_DE_STOCK = { stockEtapa: null, stockDesde: null, reservadoParaId: null, reservadoNota: null, reservadoDesde: null };
 
 /**
  * "Nuevo" = nunca asignado a una oficina. Si estaba NUEVO al recibir la
@@ -218,6 +218,7 @@ export async function getEquipmentById(id: number) {
         },
       },
       template: true,
+      reservadoPara: { select: { id: true, nombre: true, seccion: { select: { id: true, nombre: true, ciudadId: true } } } },
       imagenes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
       historial: {
         include: {
@@ -450,6 +451,7 @@ export async function transferEquipment(id: number, data: {
   oficinaDestinoId: number;
   motivo: string;
   comentario?: string;
+  ticket?: string;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -487,6 +489,7 @@ export async function transferEquipment(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
           },
         },
       },
@@ -511,7 +514,7 @@ export async function transferEquipment(id: number, data: {
  */
 async function assignFromStock(
   equipo: { id: number; estado: EstadoEquipo; oficinaId: number },
-  data: { oficinaDestinoId: number; motivo: string; comentario?: string },
+  data: { oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string },
   usuarioId: number,
   db: Db,
 ) {
@@ -544,6 +547,7 @@ async function assignFromStock(
           usuarioId,
           motivo: data.motivo,
           comentario: data.comentario,
+          ticket: data.ticket || null,
         },
       },
     },
@@ -558,6 +562,7 @@ async function assignFromStock(
 export async function sendToSupport(id: number, data: {
   motivo: string;
   comentario?: string;
+  ticket?: string;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -587,6 +592,7 @@ export async function sendToSupport(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
             // Permite que un equipo NUEVO que entra a Mantenimiento sin haberse
             // asignado nunca recupere su condición de nuevo en la SALIDA.
             metadata: { estadoAnterior: equipo.estado },
@@ -611,6 +617,7 @@ export async function sendToSupport(id: number, data: {
 export async function exitEquipment(id: number, data: {
   motivo: string;
   comentario?: string;
+  ticket?: string;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -656,6 +663,7 @@ export async function exitEquipment(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
           },
         },
       },
@@ -674,6 +682,7 @@ export async function sendToService(id: number, data: {
   servicioId: number;
   motivo: string;
   comentario?: string;
+  ticket?: string;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -712,6 +721,7 @@ export async function sendToService(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
             metadata: { servicioId: data.servicioId, servicioNombre: servicio.nombre },
           },
         },
@@ -726,6 +736,7 @@ export async function returnFromService(id: number, data: {
   motivo: string;
   diagnostico?: string;
   comentario?: string;
+  ticket?: string;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({ where: { id } });
@@ -764,6 +775,7 @@ export async function returnFromService(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
           },
         },
       },
@@ -782,6 +794,7 @@ export async function returnFromService(id: number, data: {
 export async function sendToStock(id: number, data: {
   motivo: string;
   comentario?: string;
+  ticket?: string;
   condicion?: CondicionEquipo;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
@@ -813,6 +826,7 @@ export async function sendToStock(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
+            ticket: data.ticket || null,
             metadata: {
               paseAStock: true,
               estadoAnterior: equipo.estado,
@@ -851,6 +865,9 @@ export async function listStock() {
       condicion: true,
       garantiaHasta: true,
       createdAt: true,
+      reservadoNota: true,
+      reservadoDesde: true,
+      reservadoPara: { select: { id: true, nombre: true } },
       tipoEquipo: { select: { id: true, nombre: true } },
       template: { select: { id: true, nombre: true, marca: true } },
     },
@@ -862,6 +879,7 @@ export async function listStock() {
 export async function setStockStage(id: number, data: {
   etapa: EtapaStock;
   comentario?: string;
+  ticket?: string;
   condicion?: CondicionEquipo;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
@@ -891,7 +909,75 @@ export async function setStockStage(id: number, data: {
             usuarioId,
             motivo: data.etapa === 'LISTO' ? 'Revisado: listo para entregar' : 'Marcado para revisar',
             comentario: data.comentario,
+            ticket: data.ticket || null,
             metadata: { stockEtapa: data.etapa, ...(data.condicion ? { condicion: data.condicion } : {}) },
+          },
+        },
+      },
+    });
+  });
+}
+
+/**
+ * Reserva (o libera, con oficinaId null) un equipo del Stock para una oficina.
+ * El equipo sigue disponible en Stock; la reserva se borra sola cuando sale.
+ */
+export async function setStockReservation(id: number, data: {
+  oficinaId: number | null;
+  nota?: string;
+}, usuarioId: number) {
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true, reservadoPara: { select: { nombre: true } } },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.oficina.tipo !== 'STOCK') {
+      throw new AppError(400, 'Sólo se pueden reservar equipos que están en Stock');
+    }
+
+    if (data.oficinaId === null) {
+      if (!equipo.reservadoParaId) throw new AppError(400, 'El equipo no tiene reserva');
+      return db.equipo.update({
+        where: { id },
+        data: {
+          reservadoParaId: null,
+          reservadoNota: null,
+          reservadoDesde: null,
+          historial: {
+            create: {
+              accion: 'CAMBIO_ESTADO',
+              oficinaDestinoId: equipo.oficinaId,
+              usuarioId,
+              motivo: `Reserva liberada (era para ${equipo.reservadoPara?.nombre ?? 'otra oficina'})`,
+              metadata: { reserva: null },
+            },
+          },
+        },
+      });
+    }
+
+    const oficina = await db.oficina.findUnique({ where: { id: data.oficinaId } });
+    if (!oficina) throw new AppError(404, 'Oficina no encontrada');
+    if (oficina.tipo !== 'OFICINA' && oficina.tipo !== 'SOPORTE') {
+      throw new AppError(400, 'Sólo se puede reservar para una oficina común o de Soporte');
+    }
+
+    const nota = data.nota?.trim() || null;
+    return db.equipo.update({
+      where: { id },
+      data: {
+        reservadoParaId: oficina.id,
+        reservadoNota: nota,
+        reservadoDesde: equipo.reservadoParaId === oficina.id && equipo.reservadoDesde ? equipo.reservadoDesde : new Date(),
+        historial: {
+          create: {
+            accion: 'CAMBIO_ESTADO',
+            oficinaDestinoId: oficina.id,
+            usuarioId,
+            motivo: `Reservado para ${oficina.nombre}`,
+            comentario: nota,
+            metadata: { reserva: { oficinaId: oficina.id } },
           },
         },
       },

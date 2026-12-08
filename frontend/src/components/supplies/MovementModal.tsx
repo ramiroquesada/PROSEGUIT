@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useSupplyMovement, type TipoMovimiento, type MovimientoInput } from '../../hooks/useSupplies';
 import { formatCantidad } from '../../lib/supply-movements';
 import LocationCascadeSelect, { type CascadeValue } from '../LocationCascadeSelect';
@@ -20,6 +21,7 @@ const VACIO: CascadeValue = { ciudadId: '', seccionId: '', oficinaId: '' };
 
 /** Modal único para ingresos, entregas y ajustes de un insumo. */
 export default function MovementModal({ insumo, tipo, onClose }: Props) {
+  useEscapeKey(true, onClose);
   const mutation = useSupplyMovement();
   const [cantidad, setCantidad] = useState(tipo === 'AJUSTE' ? String(insumo.stock) : '1');
   const [ubicacion, setUbicacion] = useState<CascadeValue>(VACIO);

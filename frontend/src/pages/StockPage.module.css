@@ -286,6 +286,18 @@ button.stat {
   & [data-soon='true'] { color: var(--color-warning); font-weight: var(--font-weight-medium); }
 }
 
+.reserva {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: rgb(from var(--color-primary) r g b / 0.1);
+  color: var(--color-primary-dark);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
 .muted {
   color: var(--color-text-tertiary);
 }

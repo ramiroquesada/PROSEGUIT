@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRowLink } from '../../../hooks/useRowLink';
 import { useNavigate } from 'react-router';
 import { useRecentActivity } from '../../../hooks/useDashboard';
 import { ACCION_LABEL, ACCION_COLOR, ACCION_OPTIONS } from '../../../lib/action-types';
@@ -24,6 +25,7 @@ function formatTime(dateStr: string) {
 
 export default function ActivityFeedWidget() {
   const navigate = useNavigate();
+  const rowLink = useRowLink();
   const [accionFilter, setAccionFilter] = useState<string>('');
   const { data: activity, isLoading } = useRecentActivity(20, accionFilter || undefined);
 
@@ -65,7 +67,7 @@ export default function ActivityFeedWidget() {
               key={item.id}
               className={styles.activityItem}
               data-clickable={Boolean(item.equipo)}
-              onClick={() => item.equipo && navigate(`/equipos/${item.equipo.id}`)}
+              {...rowLink(item.equipo && `/equipos/${item.equipo.id}`)}
             >
               <span
                 className={styles.accionBadge}

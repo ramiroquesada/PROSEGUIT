@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useConfirm } from '../lib/feedback';
 import { Link, useParams } from 'react-router';
 import { ChevronLeft, Plus, Minus, Scale, Pencil, Archive, ArchiveRestore } from 'lucide-react';
 import { useSupply, useUpdateSupply, type TipoMovimiento } from '../hooks/useSupplies';
@@ -11,6 +12,7 @@ import styles from '../components/supplies/supplies.module.css';
 import own from './SupplyDetailPage.module.css';
 
 export default function SupplyDetailPage() {
+  const confirm = useConfirm();
   const { id } = useParams<{ id: string }>();
   const { data: insumo, isLoading, isError } = useSupply(Number(id));
   const update = useUpdateSupply();
@@ -31,7 +33,12 @@ export default function SupplyDetailPage() {
 
   async function cambiarEstado() {
     if (!insumo) return;
-    if (insumo.activo && !confirm(`¿Dar de baja "${insumo.nombre}"? Deja de aparecer en el listado y no admite movimientos. Se puede reactivar.`)) return;
+    if (insumo.activo && !(await confirm({
+      title: `¿Dar de baja "${insumo.nombre}"?`,
+      message: 'Deja de aparecer en el listado y no admite movimientos. Se puede reactivar.',
+      confirmLabel: 'Dar de baja',
+      danger: true,
+    }))) return;
     setError('');
     try {
       await update.mutateAsync({ id: insumo.id, activo: !insumo.activo });

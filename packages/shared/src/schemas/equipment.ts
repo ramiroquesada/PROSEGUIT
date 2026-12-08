@@ -24,33 +24,47 @@ export const createEquipmentSchema = z.object({
   condicion: condicionEquipoSchema.optional().nullable(),
 });
 
+/** Nº de ticket de la mesa de ayuda (opcional), se guarda en el historial. */
+const ticketSchema = z.string().trim().max(50, 'El ticket admite hasta 50 caracteres').optional();
+
 export const transferEquipmentSchema = z.object({
   oficinaDestinoId: z.number().int().positive('La oficina destino es obligatoria'),
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
+  ticket: ticketSchema,
 });
 
 export const sendToSupportSchema = z.object({
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
+  ticket: ticketSchema,
 });
 
 export const sendToServiceSchema = z.object({
   servicioId: z.number().int().positive('El servicio externo es obligatorio'),
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
+  ticket: ticketSchema,
 });
 
 export const stockStageSchema = z.object({
   etapa: z.enum(['A_REVISAR', 'LISTO']),
   comentario: z.string().optional(),
+  ticket: ticketSchema,
   condicion: condicionEquipoSchema.optional(),
+});
+
+/** Reservar un equipo del Stock para una oficina (oficinaId null = liberar). */
+export const stockReservationSchema = z.object({
+  oficinaId: z.number().int().positive().nullable(),
+  nota: z.string().trim().max(200, 'La nota admite hasta 200 caracteres').optional(),
 });
 
 export const sendToStockSchema = z.object({
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
   condicion: condicionEquipoSchema.optional(),
+  ticket: ticketSchema,
 });
 
 /**

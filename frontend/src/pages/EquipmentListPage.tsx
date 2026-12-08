@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRowLink } from '../hooks/useRowLink';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Search, Plus, Package, X, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
 import { useEquipmentList, useEquipmentTypes } from '../hooks/useEquipment';
@@ -34,6 +35,7 @@ function SortIcon({ col, sortCol, sortDir }: { col: SortCol; sortCol: SortCol | 
 export default function EquipmentListPage() {
   usePageTitle('Equipos');
   const navigate = useNavigate();
+  const rowLink = useRowLink();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // inputValue es local para el debounce — se inicializa desde la URL al montar
@@ -338,7 +340,7 @@ export default function EquipmentListPage() {
                 {data?.data.map((eq) => {
                   const est = resolveEstado(eq.estado, eq.oficina.tipo);
                   return (
-                    <tr key={eq.id} onClick={() => navigate(`/equipos/${eq.id}`)} className={styles.row}>
+                    <tr key={eq.id} {...rowLink(`/equipos/${eq.id}`)} className={styles.row}>
                       <td className={styles.serie}>{eq.serie}</td>
                       <td>
                         <TypeBadge label={eq.tipoEquipo.nombre} />

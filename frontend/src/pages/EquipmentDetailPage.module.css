@@ -1114,3 +1114,63 @@
   color: var(--color-text-tertiary);
   font-size: var(--font-size-sm);
 }
+
+/* ─── Reserva dentro del Stock ─── */
+.reservaNotice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: rgb(from var(--color-primary) r g b / 0.08);
+  color: var(--color-text);
+  border: 1px solid rgb(from var(--color-primary) r g b / 0.35);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+
+  & > svg { color: var(--color-primary); flex-shrink: 0; }
+  & > span { flex: 1; }
+}
+
+.reservaRelease {
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: var(--color-danger); color: var(--color-danger); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+/* Comentario + ticket en una fila del modal de acción */
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: var(--space-md);
+
+  &:has(> .field:only-child) { grid-template-columns: 1fr; }
+
+  @media (width < 600px) { grid-template-columns: 1fr; }
+}
+
+.timelineComentario {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  margin-bottom: 2px;
+}
+
+.timelineTicket {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}

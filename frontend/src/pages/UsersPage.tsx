@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { use } from 'react';
 import { useUsers, useCurrentUser, useCreateUser, useUpdateUser, useResetPassword, useChangePassword, useRevokeSessions } from '../hooks/useUsers';
 import { AuthContext } from '../lib/auth-context';
+import { useConfirm, useNotice, useToast, errorMessage } from '../lib/feedback';
 import styles from './UsersPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -13,6 +15,9 @@ export default function UsersPage() {
   const updateMutation = useUpdateUser();
   const resetMutation = useResetPassword();
   const revokeMutation = useRevokeSessions();
+  const confirm = useConfirm();
+  const notice = useNotice();
+  const toast = useToast();
 
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ nombre: '', ficha: '', rol: 'TECNICO' as 'ADMIN' | 'TECNICO' });
@@ -29,35 +34,65 @@ export default function UsersPage() {
     try {
       const result = await createMutation.mutateAsync({ nombre: form.nombre, ficha: Number(form.ficha), rol: form.rol });
       setShowCreate(false);
+      const nombre = form.nombre;
       setForm({ nombre: '', ficha: '', rol: 'TECNICO' });
-      alert(`Usuario creado.\nContraseña temporal: ${result.tempPassword}\nGuárdala, no se mostrará de nuevo.`);
+      await notice({
+        title: `Usuario ${nombre} creado`,
+        message: 'Contraseña temporal para el primer ingreso. Copiala ahora: no se vuelve a mostrar. Al entrar le va a pedir cambiarla.',
+        secret: result.tempPassword,
+      });
     } catch (err: any) {
       setFormError(err?.message || 'Error al crear usuario');
     }
   }
 
   async function handleToggleActivo(id: number, activo: boolean, nombre: string) {
-    if (activo && !confirm(`¿Desactivar a ${nombre}? Se cerrarán sus sesiones y no podrá volver a entrar hasta que lo actives.`)) {
+    if (activo && !(await confirm({
+      title: `¿Desactivar a ${nombre}?`,
+      message: 'Se cierran sus sesiones y no puede volver a entrar hasta que lo actives.',
+      confirmLabel: 'Desactivar',
+      danger: true,
+    }))) {
       return;
     }
     try {
       await updateMutation.mutateAsync({ id, activo: !activo });
+      toast.success(activo ? `${nombre} quedó desactivado` : `${nombre} quedó activo`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'No se pudo cambiar el estado del usuario');
+      toast.error(errorMessage(err, 'No se pudo cambiar el estado del usuario'));
     }
   }
 
   async function handleResetPassword(id: number, nombre: string) {
-    if (!confirm(`¿Resetear contraseña de ${nombre}?`)) return;
-    const result = await resetMutation.mutateAsync(id);
-    alert(`Contraseña reseteada (también desbloquea la cuenta si estaba bloqueada por intentos fallidos).\nContraseña temporal: ${result.tempPassword}\nGuárdala, no se mostrará de nuevo.`);
+    if (!(await confirm({
+      title: `¿Resetear la contraseña de ${nombre}?`,
+      message: 'Se genera una contraseña temporal y se desbloquea la cuenta si estaba bloqueada por intentos fallidos.',
+      confirmLabel: 'Resetear',
+    }))) return;
+    try {
+      const result = await resetMutation.mutateAsync(id);
+      await notice({
+        title: 'Contraseña reseteada',
+        message: `Contraseña temporal de ${nombre}. Copiala ahora: no se vuelve a mostrar.`,
+        secret: result.tempPassword,
+      });
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo resetear la contraseña'));
+    }
   }
 
   async function handleRevokeSessions(id: number, nombre: string) {
-    if (!confirm(`¿Cerrar todas las sesiones de ${nombre}?
-Va a tener que volver a iniciar sesión (en 15 minutos como máximo).`)) return;
-    const result = await revokeMutation.mutateAsync(id);
-    alert(result.count > 0 ? `Se cerraron ${result.count} sesión(es).` : 'No tenía sesiones abiertas.');
+    if (!(await confirm({
+      title: `¿Cerrar todas las sesiones de ${nombre}?`,
+      message: 'Va a tener que volver a iniciar sesión (en 15 minutos como máximo).',
+      confirmLabel: 'Cerrar sesiones',
+    }))) return;
+    try {
+      const result = await revokeMutation.mutateAsync(id);
+      toast.info(result.count > 0 ? `Se cerraron ${result.count} sesión(es) de ${nombre}.` : `${nombre} no tenía sesiones abiertas.`);
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudieron cerrar las sesiones'));
+    }
   }
 
   const { data: me } = useCurrentUser();
@@ -66,6 +101,8 @@ Va a tener que volver a iniciar sesión (en 15 minutos como máximo).`)) return;
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [pwError, setPwError] = useState('');
   const [pwSuccess, setPwSuccess] = useState(false);
+  useEscapeKey(showCreate, () => setShowCreate(false));
+  useEscapeKey(showChangePassword, () => setShowChangePassword(false));
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();

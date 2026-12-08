@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useRowLink } from '../hooks/useRowLink';
 import { Search, X, PackageCheck, Boxes, PackageSearch, Hourglass } from 'lucide-react';
 import { useStock, useSetStockStage, type StockItem } from '../hooks/useEquipment';
 import { daysSince, getWarrantyDaysLeft, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, type Condicion } from '../lib/equipment-status';
@@ -57,7 +57,7 @@ function agrupar(items: StockItem[], search: string, etapa: EtapaFiltro, condici
 
 export default function StockPage() {
   usePageTitle('Stock');
-  const navigate = useNavigate();
+  const rowLink = useRowLink();
   const { data, isLoading, isError } = useStock();
   const stageMutation = useSetStockStage();
 
@@ -225,9 +225,16 @@ export default function StockPage() {
                       const dias = daysSince(item.stockDesde);
                       const garantia = getWarrantyDaysLeft(item.garantiaHasta);
                       return (
-                        <tr key={item.id} onClick={() => navigate(`/equipos/${item.id}`)}>
+                        <tr key={item.id} {...rowLink(`/equipos/${item.id}`)}>
                           <td className={styles.serie}>{item.serie}</td>
-                          <td>{item.modelo || item.template?.nombre || <span className={styles.muted}>Sin modelo</span>}</td>
+                          <td>
+                            {item.modelo || item.template?.nombre || <span className={styles.muted}>Sin modelo</span>}
+                            {item.reservadoPara && (
+                              <span className={styles.reserva} title={item.reservadoNota ?? undefined}>
+                                Reservado · {item.reservadoPara.nombre}
+                              </span>
+                            )}
+                          </td>
                           <td>
                             <span className={styles.pill} data-tone={item.estado === 'NUEVO' ? 'new' : 'neutral'}>
                               {item.estado === 'NUEVO' ? 'Nuevo' : 'Usado'}

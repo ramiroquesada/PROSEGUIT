@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Pencil, Shapes } from 'lucide-react';
@@ -27,6 +29,8 @@ function recordToSpecs(record: Record<string, unknown> | null | undefined): { ke
 }
 
 export default function TemplatesPage() {
+  const confirm = useConfirm();
+  const toast = useToast();
   usePageTitle('Plantillas');
   const { user } = useAuth();
   const isAdmin = user?.rol === 'ADMIN';
@@ -68,7 +72,7 @@ export default function TemplatesPage() {
       qc.invalidateQueries({ queryKey: ['templates'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
     },
-    onError: (e: any) => alert(e?.message || 'No se puede eliminar'),
+    onError: (err) => toast.error(errorMessage(err, 'No se puede eliminar')),
   });
 
   function openCreate() {
@@ -90,6 +94,8 @@ export default function TemplatesPage() {
     setFormError('');
     setModal('editar');
   }
+
+  useEscapeKey(!!modal, closeModal);
 
   function closeModal() {
     setModal(null);
@@ -192,7 +198,7 @@ export default function TemplatesPage() {
                   </button>
                   <button
                     className={styles.deleteBtn}
-                    onClick={() => { if (confirm(`¿Eliminar "${t.nombre}"?`)) deleteMutation.mutate(t.id); }}
+                    onClick={async () => { if (await confirm({ title: `¿Eliminar la plantilla "${t.nombre}"?`, confirmLabel: 'Eliminar', danger: true })) deleteMutation.mutate(t.id); }}
                     title="Eliminar plantilla"
                     aria-label="Eliminar"
                   >

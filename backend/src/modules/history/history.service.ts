@@ -33,6 +33,7 @@ export function buildHistoryWhere(filters: HistoryFilters): Prisma.HistorialWher
     where.OR = [
       { motivo: { contains: filters.search, mode: 'insensitive' } },
       { comentario: { contains: filters.search, mode: 'insensitive' } },
+      { ticket: { contains: filters.search, mode: 'insensitive' } },
       ...(serie ? [{ equipo: { serie } }] : []),
     ];
   }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { Link } from 'react-router';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -16,6 +17,8 @@ import styles from './EquipmentTypesPage.module.css';
 type Modal = { mode: 'crear' } | { mode: 'editar'; tipo: EquipmentTypeWithCounts } | null;
 
 export default function EquipmentTypesPage() {
+  const confirm = useConfirm();
+  const toast = useToast();
   usePageTitle('Tipos de equipo');
   const { user } = useAuth();
   const isAdmin = user?.rol === 'ADMIN';
@@ -89,10 +92,11 @@ export default function EquipmentTypesPage() {
     }
   }
 
-  function handleDelete(tipo: EquipmentTypeWithCounts) {
-    if (!confirm(`¿Eliminar el tipo "${tipo.nombre}"?`)) return;
+  async function handleDelete(tipo: EquipmentTypeWithCounts) {
+    if (!(await confirm({ title: `¿Eliminar el tipo "${tipo.nombre}"?`, confirmLabel: 'Eliminar', danger: true }))) return;
     deleteMutation.mutate(tipo.id, {
-      onError: (err) => alert(err instanceof Error ? err.message : 'No se pudo eliminar'),
+      onSuccess: () => toast.success(`Tipo "${tipo.nombre}" eliminado`),
+      onError: (err) => toast.error(errorMessage(err, 'No se pudo eliminar')),
     });
   }
 

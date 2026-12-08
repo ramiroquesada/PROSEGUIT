@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api-client';
 
 interface HistorialEntry {
@@ -6,6 +6,7 @@ interface HistorialEntry {
   accion: string;
   motivo: string;
   comentario: string | null;
+  ticket?: string | null;
   fecha: string;
   equipo: { id: number; serie: number; modelo: string | null; tipoEquipo: { nombre: string } } | null;
   usuario: { id: number; nombre: string; ficha: number };
@@ -42,6 +43,8 @@ export function useHistory(filters: HistoryFilters = {}) {
       pagination: { page: number; limit: number; total: number; totalPages: number };
     }>(`/history?${params}`),
     staleTime: 60_000,
+    // Al cambiar filtro o página se sigue mostrando la tabla anterior hasta que llega la nueva.
+    placeholderData: keepPreviousData,
   });
 }
 

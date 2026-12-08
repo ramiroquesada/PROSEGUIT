@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useRowLink } from '../hooks/useRowLink';
+import { useIsAdmin } from '../lib/auth-context';
 import { useNavigate } from 'react-router';
 import {
   useLocationTree, useEquipmentByOficina, useOfficeMovePreview,
@@ -19,8 +21,10 @@ type DragItem = { type: 'office' | 'section'; id: number };
 type MoveTarget = { id: number; nombre: string };
 
 export default function LocationsPage() {
+  const isAdmin = useIsAdmin();
   usePageTitle('Ubicaciones');
   const navigate = useNavigate();
+  const rowLink = useRowLink();
   const { data: tree, isLoading } = useLocationTree();
 
   // Selection (drives column filter cascade)
@@ -273,6 +277,7 @@ export default function LocationsPage() {
   }
 
   function renderActions(type: 'ciudad' | 'seccion' | 'oficina', id: number, nombre: string) {
+    if (!isAdmin) return null;
     return (
       <div className={styles.itemActions}>
         {type === 'oficina' && (
@@ -355,9 +360,11 @@ export default function LocationsPage() {
           <div className={styles.colHeader}>
             <span className={styles.colTitle}>Ciudad</span>
             <span className={styles.colCount}>{tree?.length ?? 0}</span>
-            <button className={styles.addColBtn} title="Nueva ciudad" onClick={() => startAdding('ciudad')}>
-              <Plus size={14} />
-            </button>
+            {isAdmin && (
+              <button className={styles.addColBtn} title="Nueva ciudad" onClick={() => startAdding('ciudad')}>
+                <Plus size={14} />
+              </button>
+            )}
           </div>
           <div
             className={styles.colBody}
@@ -411,7 +418,7 @@ export default function LocationsPage() {
           <div className={styles.colHeader}>
             <span className={styles.colTitle}>Sección</span>
             <span className={styles.colCount}>{selectedCiudad?.secciones.length ?? 0}</span>
-            {selCiudadId && (
+            {selCiudadId && isAdmin && (
               <button className={styles.addColBtn} title="Nueva sección" onClick={() => startAdding('seccion')}>
                 <Plus size={14} />
               </button>
@@ -475,7 +482,7 @@ export default function LocationsPage() {
           <div className={styles.colHeader}>
             <span className={styles.colTitle}>Oficina</span>
             <span className={styles.colCount}>{selectedSeccion?.oficinas.length ?? 0}</span>
-            {selSeccionId && (
+            {selSeccionId && isAdmin && (
               <button className={styles.addColBtn} title="Nueva oficina" onClick={() => startAdding('oficina')}>
                 <Plus size={14} />
               </button>
@@ -547,7 +554,7 @@ export default function LocationsPage() {
                     const est = resolveEstado(eq.estado, eq.oficina.tipo);
                     const estaEnOtraUbicacion = eq.oficina.id !== selectedOficina.id;
                     return (
-                      <div key={eq.id} className={styles.equipoItem} onClick={() => navigate(`/equipos/${eq.id}`)}>
+                      <div key={eq.id} className={styles.equipoItem} {...rowLink(`/equipos/${eq.id}`)}>
                         <div className={styles.equipoInfo}>
                           <span className={styles.equipoSerie}>Serie {eq.serie}</span>
                           {eq.modelo && <span className={styles.equipoModelo}>{eq.modelo}</span>}
@@ -564,7 +571,7 @@ export default function LocationsPage() {
                     );
                   })}
                 </div>
-                <button className={styles.verTodosBtn} onClick={() => navigate(`/equipos?oficinaId=${selOficinaId}`)}>
+                <button className={styles.verTodosBtn} onClick={() => navigate(`/equipos?ciudad=${selCiudadId}&seccion=${selSeccionId}&oficina=${selOficinaId}`)}>
                   Ver todos en listado →
                 </button>
               </>
