@@ -13,6 +13,7 @@ import { ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogI
 import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
+import EditChanges from '../components/EditChanges';
 import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -804,6 +805,7 @@ export default function EquipmentDetailPage() {
                         </span>
                       </div>
                       <p className={styles.timelineMotivo}>{entry.motivo}</p>
+                      {entry.metadata?.cambios && <EditChanges cambios={entry.metadata.cambios} />}
                       {(entry.oficinaOrigen || entry.oficinaDestino) && (
                         <p className={styles.timelineUbicacion}>
                           {entry.oficinaOrigen && <span>{entry.oficinaOrigen.nombre}</span>}

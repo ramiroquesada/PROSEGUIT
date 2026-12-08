@@ -66,16 +66,44 @@ export async function deleteSection(id: number) {
   return prisma.seccion.delete({ where: { id } });
 }
 
+/** Oficinas de las que depende el funcionamiento de la app: sin ellas las acciones dan 409 */
+const OFICINAS_DEL_SISTEMA = ['MANTENIMIENTO', 'STOCK', 'DEPOSITO'] as const;
+
 export async function deleteOffice(id: number) {
   const oficina = await prisma.oficina.findUnique({
     where: { id },
-    include: { _count: { select: { equipos: true, equiposAsignados: true } } },
+    include: {
+      _count: {
+        select: {
+          equipos: true,
+          equiposAsignados: true,
+          historialOrigen: true,
+          historialDestino: true,
+          prestamos: true,
+          movimientosInsumo: true,
+        },
+      },
+    },
   });
   if (!oficina) throw new AppError(404, 'Oficina no encontrada');
 
-  const equiposRelacionados = oficina._count.equipos + oficina._count.equiposAsignados;
-  if (equiposRelacionados > 0) {
+  if ((OFICINAS_DEL_SISTEMA as readonly string[]).includes(oficina.tipo)) {
+    throw new AppError(409, 'No se puede eliminar: es una oficina del sistema (Mantenimiento, Stock o Depósito)');
+  }
+
+  const c = oficina._count;
+  if (c.equipos + c.equiposAsignados > 0) {
     throw new AppError(409, 'No se puede eliminar: la oficina tiene equipos ubicados o asignados');
+  }
+
+  // Borrarla dejaría el historial, los préstamos y los movimientos sin oficina
+  // (se pierde la trazabilidad de adónde fueron los equipos).
+  if (c.historialOrigen + c.historialDestino + c.prestamos + c.movimientosInsumo > 0) {
+    throw new AppError(
+      409,
+      'No se puede eliminar: la oficina figura en el historial, préstamos o movimientos de insumos. ' +
+      'Si cambió de nombre o de lugar, renombrala o movela en vez de borrarla.',
+    );
   }
 
   return prisma.oficina.delete({ where: { id } });

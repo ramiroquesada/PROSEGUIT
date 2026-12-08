@@ -58,6 +58,7 @@ export function useCreateLoan() {
     }) => api.post<Prestamo>('/loans', data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['loans'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -71,6 +72,7 @@ export function useReturnLoan() {
       api.post<Prestamo>(`/loans/${id}/return`, { devueltoPorFicha }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['loans'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },

@@ -14,6 +14,7 @@
     "seed": "tsx prisma/seed.ts",
     "migrate:v1": "prisma generate && tsx prisma/migrate-v1.ts",
     "audit:data": "tsx src/scripts/audit-data.ts",
+    "repair:data": "tsx src/scripts/reparar-datos.ts",
     "test": "vitest run --exclude 'src/__tests__/**'",
     "test:watch": "vitest --exclude 'src/__tests__/**'",
     "test:integration": "tsx scripts/run-integration-tests.ts",

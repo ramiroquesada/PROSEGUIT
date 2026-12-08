@@ -61,8 +61,32 @@ export async function createLoan(data: {
     // aplicar la restricción única sobre los datos heredados.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, ${data.equipoId})::text`;
 
-    const equipo = await tx.equipo.findUnique({ where: { id: data.equipoId } });
+    const equipo = await tx.equipo.findUnique({
+      where: { id: data.equipoId },
+      include: { oficina: { select: { tipo: true } } },
+    });
     if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+
+    // Sólo se presta un equipo que físicamente se puede entregar
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') {
+      throw new AppError(400, 'El equipo está en servicio externo');
+    }
+    if (equipo.oficina.tipo === 'MANTENIMIENTO') {
+      throw new AppError(400, 'El equipo está en Mantenimiento: dale SALIDA antes de prestarlo');
+    }
+    if (equipo.oficina.tipo === 'DEPOSITO') {
+      throw new AppError(400, 'El equipo está en el Depósito y no se puede prestar');
+    }
+
+    // Antes una oficina inexistente terminaba en un 500 por la clave foránea
+    const destino = await tx.oficina.findUnique({
+      where: { id: data.oficinaDestinoId },
+      select: { tipo: true },
+    });
+    if (!destino) throw new AppError(404, 'Oficina destino no encontrada');
+    if (destino.tipo === 'MANTENIMIENTO' || destino.tipo === 'STOCK' || destino.tipo === 'DEPOSITO') {
+      throw new AppError(400, 'El préstamo tiene que ir a una oficina (no a Mantenimiento, Stock ni Depósito)');
+    }
 
     const activeLoan = await tx.prestamo.findFirst({
       where: { equipoId: data.equipoId, activo: true },

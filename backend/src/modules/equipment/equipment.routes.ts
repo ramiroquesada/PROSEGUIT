@@ -15,6 +15,7 @@ import {
   sendToServiceSchema,
   stockStageSchema,
   sendToStockSchema,
+  updateEquipmentSchema,
 } from '@proseguit/shared';
 import { z } from 'zod';
 
@@ -69,10 +70,6 @@ const router = Router();
 
 router.use(authMiddleware);
 
-const updateSchema = createEquipmentSchema.partial().extend({
-  motivo: z.string().min(1),
-});
-
 const returnFromServiceSchema = sendToSupportSchema.extend({
   diagnostico: z.string().optional(),
 });
@@ -84,7 +81,7 @@ router.get('/next-serie', controller.nextSerieHandler);
 router.get('/stock', controller.stockHandler);
 router.get('/:id', controller.getByIdHandler);
 router.post('/', validate(createEquipmentSchema), controller.createHandler);
-router.put('/:id', validate(updateSchema), controller.updateHandler);
+router.put('/:id', validate(updateEquipmentSchema), controller.updateHandler);
 router.post('/:id/transfer', validate(transferEquipmentSchema), controller.transferHandler);
 router.post('/:id/send-to-support', validate(sendToSupportSchema), controller.sendToSupportHandler);
 router.post('/:id/exit', validate(sendToSupportSchema), controller.exitHandler);

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../utils/prisma.js', () => ({
   prisma: {
+    $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     equipo: {
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -31,15 +33,21 @@ vi.mock('../../utils/prisma.js', () => ({
     },
     modeloTemplate: {
       findUnique: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    tipoEquipo: {
+      findMany: vi.fn().mockResolvedValue([]),
     },
   },
 }));
 
-import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, deleteEquipmentImage, updateImageDescription } from './equipment.service.js';
+import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo } from './equipment.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
 const mockPrisma = prisma as unknown as {
+  $transaction: ReturnType<typeof vi.fn>;
+  $queryRaw: ReturnType<typeof vi.fn>;
   equipo: { findUnique: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; aggregate: ReturnType<typeof vi.fn> };
   oficina: { findUnique: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
   servicioExterno: { findUnique: ReturnType<typeof vi.fn> };
@@ -51,6 +59,9 @@ const mockPrisma = prisma as unknown as {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // La transacción corre el callback con el mismo mock como cliente
+  mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mockPrisma));
+  mockPrisma.$queryRaw.mockResolvedValue([]);
   mockPrisma.historial.findFirst.mockResolvedValue(null);
   mockPrisma.oficina.findUnique.mockResolvedValue({ id: 10, nombre: 'Oficina asignada', tipo: 'OFICINA' });
   mockPrisma.oficina.findFirst.mockResolvedValue({ id: 99, nombre: 'Mantenimiento', tipo: 'MANTENIMIENTO' });
@@ -1022,5 +1033,90 @@ describe('updateEquipment — templateId validation', () => {
         1
       )
     ).rejects.toThrow('Plantilla no encontrada');
+  });
+});
+
+// ─── Ronda 2: integridad ─────────────────────────────────────────────────────
+
+describe('acciones con bloqueo por equipo', () => {
+  it('toman el lock (1, equipoId) dentro de una transacción', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(null);
+    await expect(sendToSupport(7, { motivo: 'x' }, 1)).rejects.toMatchObject({ statusCode: 404 });
+    expect(mockPrisma.$transaction).toHaveBeenCalledOnce();
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledOnce();
+    // Los valores interpolados del template llegan después del array de strings
+    expect(mockPrisma.$queryRaw.mock.calls[0].slice(1)).toEqual([7]);
+  });
+});
+
+describe('sendToService', () => {
+  it('rechaza enviar dos veces un equipo que ya está en servicio externo', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, oficinaId: 99, estado: 'EN_SERVICIO_EXTERNO', oficina: { tipo: 'MANTENIMIENTO' },
+    });
+    await expect(sendToService(1, { servicioId: 3, motivo: 'Fuente' }, 1)).rejects.toThrow(/ya está en servicio externo/);
+    expect(mockPrisma.envioServicio.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('transferEquipment — desde Stock al Depósito', () => {
+  it('lo registra como traslado y no como asignación', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, oficinaId: 50, oficinaAsignadaId: 50, estado: 'DISPONIBLE', oficina: { id: 50, tipo: 'STOCK' },
+    });
+    mockPrisma.oficina.findUnique.mockResolvedValue({ id: 70, nombre: 'Depósito', tipo: 'DEPOSITO' });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await transferEquipment(1, { oficinaDestinoId: 70, motivo: 'Descarte' }, 1);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data.estado).toBe('EN_DEPOSITO');
+    expect(data.historial.create.accion).toBe('TRANSFERENCIA');
+  });
+});
+
+describe('updateEquipment — vaciar campos y registrar cambios', () => {
+  const actual = {
+    id: 1, serie: 100, oficinaId: 5, tipoEquipoId: 2, templateId: null,
+    ip: '10.0.0.5', mac: null, observacion: 'vieja', modelo: 'HP 800',
+  };
+
+  it('guarda null cuando se vacía un campo y registra antes/después', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(actual);
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await updateEquipment(1, { ip: null, observacion: 'nueva', modelo: 'HP 800', motivo: 'Corrección' }, 1);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data.ip).toBeNull();
+    expect(data.historial.create.metadata).toEqual({
+      cambios: {
+        ip: { antes: '10.0.0.5', despues: null },
+        observacion: { antes: 'vieja', despues: 'nueva' },
+      },
+    });
+  });
+
+  it('sin cambios reales no agrega metadata', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(actual);
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await updateEquipment(1, { modelo: 'HP 800', motivo: 'Revisión' }, 1);
+
+    expect(mockPrisma.equipo.update.mock.calls[0][0].data.historial.create.metadata).toBeUndefined();
+  });
+});
+
+describe('diffEquipo', () => {
+  it('compara fechas por día e ignora los campos que no vienen', () => {
+    const cambios = diffEquipo(
+      { garantiaHasta: new Date('2027-01-01T00:00:00Z'), ip: '1.1.1.1' },
+      { garantiaHasta: new Date('2027-01-01T00:00:00Z') },
+    );
+    expect(cambios).toEqual({});
+  });
+
+  it('trata "" y null como vacío', () => {
+    expect(diffEquipo({ mac: null }, { mac: '' })).toEqual({});
   });
 });

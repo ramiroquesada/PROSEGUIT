@@ -129,21 +129,26 @@ export default function EquipmentFormPage() {
       return;
     }
 
+    // Al editar, un campo vacío se manda como null para que se borre en la base.
+    // Al crear, vacío = no mandarlo.
+    const vacio = isEditing ? null : undefined;
+    const texto = (value: string) => value.trim() || vacio;
+
     const payload: Record<string, unknown> = {
       tipoEquipoId: Number(form.tipoEquipoId),
-      modelo: form.modelo || undefined,
-      ip: form.ip || undefined,
-      mac: form.mac || undefined,
-      matricula: form.matricula || undefined,
-      asignadoA: form.asignadoA || undefined,
-      proveedor: form.proveedor || undefined,
+      modelo: texto(form.modelo),
+      ip: texto(form.ip),
+      mac: texto(form.mac),
+      matricula: texto(form.matricula),
+      asignadoA: texto(form.asignadoA),
+      proveedor: texto(form.proveedor),
       fechaAdquisicion: form.fechaAdquisicion || null,
-      nroInventario: form.nroInventario || undefined,
+      nroInventario: texto(form.nroInventario),
       garantiaHasta: form.garantiaHasta || null,
       fechaFinVida: form.fechaFinVida || null,
       precioCompra: form.precioCompra ? Number(form.precioCompra) : null,
-      observacion: form.observacion || undefined,
-      ...(form.templateId ? { templateId: Number(form.templateId) } : {}),
+      observacion: texto(form.observacion),
+      templateId: form.templateId ? Number(form.templateId) : vacio,
     };
 
     if (!isEditing) {

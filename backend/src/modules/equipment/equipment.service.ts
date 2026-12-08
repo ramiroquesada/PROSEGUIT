@@ -21,8 +21,23 @@ interface EquipmentFilters {
 // NUEVO, PRESTADO y EN_SERVICIO_EXTERNO son estados "reales" en DB (no se derivan de la oficina)
 const ESPECIALES: EstadoEquipo[] = ['NUEVO', 'PRESTADO', 'EN_SERVICIO_EXTERNO'];
 
-async function getMaintenanceOffice() {
-  const oficina = await prisma.oficina.findFirst({
+type Db = Prisma.TransactionClient;
+
+/**
+ * Corre una acción sobre un equipo dentro de una transacción, con un bloqueo
+ * por equipo. Usa la misma clave (1, equipoId) que préstamos, así un préstamo
+ * y una ENTRADA/SALIDA simultáneos sobre el mismo equipo no se pisan: el
+ * segundo espera, relee el estado ya actualizado y valida contra él.
+ */
+export async function withEquipmentLock<T>(equipoId: number, fn: (db: Db) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(1, ${equipoId})::text`;
+    return fn(tx);
+  });
+}
+
+async function getMaintenanceOffice(db: Db = prisma) {
+  const oficina = await db.oficina.findFirst({
     where: { tipo: 'MANTENIMIENTO' },
     include: { seccion: { include: { ciudad: true } } },
   });
@@ -32,8 +47,8 @@ async function getMaintenanceOffice() {
   return oficina;
 }
 
-async function getStockOffice() {
-  const oficina = await prisma.oficina.findFirst({
+async function getStockOffice(db: Db = prisma) {
+  const oficina = await db.oficina.findFirst({
     where: { tipo: 'STOCK' },
     include: { seccion: { include: { ciudad: true } } },
   });
@@ -56,10 +71,10 @@ const SALIDA_DE_STOCK = { stockEtapa: null, stockDesde: null };
  * ENTRADA (p. ej. falla de fábrica detectada en Stock), lo sigue siendo
  * mientras esté en Mantenimiento.
  */
-async function sigueSiendoNuevo(equipo: { id: number; estado: EstadoEquipo; oficina: { tipo: string } }) {
+async function sigueSiendoNuevo(equipo: { id: number; estado: EstadoEquipo; oficina: { tipo: string } }, db: Db = prisma) {
   if (equipo.estado === 'NUEVO') return true;
   if (equipo.oficina.tipo !== 'MANTENIMIENTO') return false;
-  const entrada = await prisma.historial.findFirst({
+  const entrada = await db.historial.findFirst({
     where: { equipoId: equipo.id, accion: 'ENVIO_SOPORTE' },
     orderBy: { fecha: 'desc' },
     select: { metadata: true },
@@ -303,78 +318,132 @@ export async function createEquipment(data: {
   return equipo;
 }
 
+/** Campos de la ficha cuyo cambio queda registrado en el historial de la edición */
+const CAMPOS_AUDITADOS = [
+  'serie', 'modelo', 'tipoEquipoId', 'templateId', 'ip', 'mac', 'matricula', 'asignadoA',
+  'proveedor', 'fechaAdquisicion', 'nroInventario', 'garantiaHasta', 'fechaFinVida',
+  'precioCompra', 'observacion', 'condicion',
+] as const;
+
+type CampoAuditado = (typeof CAMPOS_AUDITADOS)[number];
+export type CambiosEdicion = Partial<Record<CampoAuditado, { antes: string | null; despues: string | null }>>;
+
+/** Valor comparable y legible: fechas como YYYY-MM-DD, decimales como texto */
+function valorAuditado(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value);
+}
+
+/**
+ * Compara la ficha actual con lo que se va a guardar y devuelve sólo lo que cambia.
+ * Los campos que no vienen en `data` (undefined) no se tocan y no se comparan.
+ */
+export function diffEquipo(
+  actual: Partial<Record<CampoAuditado, unknown>>,
+  data: Partial<Record<CampoAuditado, unknown>>,
+): CambiosEdicion {
+  const cambios: CambiosEdicion = {};
+  for (const campo of CAMPOS_AUDITADOS) {
+    if (data[campo] === undefined) continue;
+    const antes = valorAuditado(actual[campo]);
+    const despues = valorAuditado(data[campo]);
+    if (antes !== despues) cambios[campo] = { antes, despues };
+  }
+  return cambios;
+}
+
 export async function updateEquipment(id: number, data: {
   serie?: number;
-  modelo?: string;
-  templateId?: number;
+  modelo?: string | null;
+  templateId?: number | null;
   tipoEquipoId?: number;
-  ip?: string;
-  mac?: string;
-  matricula?: string;
-  asignadoA?: string;
-  proveedor?: string;
+  ip?: string | null;
+  mac?: string | null;
+  matricula?: string | null;
+  asignadoA?: string | null;
+  proveedor?: string | null;
   fechaAdquisicion?: Date | null;
-  nroInventario?: string;
+  nroInventario?: string | null;
   garantiaHasta?: Date | null;
   fechaFinVida?: Date | null;
   precioCompra?: number | null;
-  observacion?: string;
+  observacion?: string | null;
   especificaciones?: Prisma.InputJsonValue;
   condicion?: CondicionEquipo | null;
   motivo: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({ where: { id } });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({ where: { id } });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
 
-  if (data.serie && data.serie !== equipo.serie) {
-    const existing = await prisma.equipo.findUnique({ where: { serie: data.serie } });
-    if (existing) throw new AppError(409, 'Ya existe un equipo con ese número de serie');
-  }
+    if (data.serie && data.serie !== equipo.serie) {
+      const existing = await db.equipo.findUnique({ where: { serie: data.serie } });
+      if (existing) throw new AppError(409, 'Ya existe un equipo con ese número de serie');
+    }
 
-  if (data.matricula && data.matricula !== equipo.matricula) {
-    const dup = await prisma.equipo.findUnique({ where: { matricula: data.matricula } });
-    if (dup) throw new AppError(409, 'Ya existe un equipo con esa matrícula');
-  }
+    if (data.matricula && data.matricula !== equipo.matricula) {
+      const dup = await db.equipo.findUnique({ where: { matricula: data.matricula } });
+      if (dup) throw new AppError(409, 'Ya existe un equipo con esa matrícula');
+    }
 
-  // Determine the final tipoEquipoId to validate against
-  const finalTipoEquipoId = data.tipoEquipoId ?? equipo.tipoEquipoId;
+    const { especificaciones, motivo, ...campos } = data;
+    const finalTipoEquipoId = campos.tipoEquipoId ?? equipo.tipoEquipoId;
 
-  // Validate templateId if provided
-  if (data.templateId !== undefined) {
-    if (data.templateId !== null) {
-      const template = await prisma.modeloTemplate.findUnique({
-        where: { id: data.templateId },
-      });
+    if (campos.templateId !== undefined && campos.templateId !== null) {
+      const template = await db.modeloTemplate.findUnique({ where: { id: campos.templateId } });
       if (!template) throw new AppError(404, 'Plantilla no encontrada');
       if (template.tipoEquipoId !== finalTipoEquipoId) {
         throw new AppError(400, 'La plantilla no corresponde al tipo de equipo seleccionado');
       }
+    } else if (campos.templateId === undefined && equipo.templateId && finalTipoEquipoId !== equipo.tipoEquipoId) {
+      // Cambió el tipo y la plantilla vieja era de otro tipo: se desvincula
+      const actual = await db.modeloTemplate.findUnique({ where: { id: equipo.templateId } });
+      if (actual && actual.tipoEquipoId !== finalTipoEquipoId) campos.templateId = null;
     }
-  }
 
-  const { especificaciones, motivo, ...rest } = data;
+    const cambios = diffEquipo(equipo, campos);
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      ...rest,
-      ...(especificaciones !== undefined ? { especificaciones } : {}),
-      historial: {
-        create: {
-          accion: 'EDICION',
-          oficinaDestinoId: equipo.oficinaId,
-          usuarioId,
-          motivo,
+    // Los ids de tipo y plantilla se guardan también con su nombre, para leer el historial
+    if (cambios.tipoEquipoId) {
+      const tipos = await db.tipoEquipo.findMany({
+        where: { id: { in: [equipo.tipoEquipoId, finalTipoEquipoId] } },
+        select: { id: true, nombre: true },
+      });
+      const nombre = (tid: number) => tipos.find((t) => t.id === tid)?.nombre ?? String(tid);
+      cambios.tipoEquipoId = { antes: nombre(equipo.tipoEquipoId), despues: nombre(finalTipoEquipoId) };
+    }
+    if (cambios.templateId) {
+      const ids = [equipo.templateId, campos.templateId].filter((v): v is number => typeof v === 'number');
+      const plantillas = ids.length
+        ? await db.modeloTemplate.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true } })
+        : [];
+      const nombre = (tid: number | null | undefined) =>
+        tid == null ? null : plantillas.find((p) => p.id === tid)?.nombre ?? String(tid);
+      cambios.templateId = { antes: nombre(equipo.templateId), despues: nombre(campos.templateId) };
+    }
+
+    return db.equipo.update({
+      where: { id },
+      data: {
+        ...campos,
+        ...(especificaciones !== undefined ? { especificaciones } : {}),
+        historial: {
+          create: {
+            accion: 'EDICION',
+            oficinaDestinoId: equipo.oficinaId,
+            usuarioId,
+            motivo,
+            ...(Object.keys(cambios).length > 0 ? { metadata: { cambios } } : {}),
+          },
         },
       },
-    },
-    include: {
-      tipoEquipo: true,
-      oficina: true,
-    },
+      include: {
+        tipoEquipo: true,
+        oficina: true,
+      },
+    });
   });
-
-  return updated;
 }
 
 export async function transferEquipment(id: number, data: {
@@ -382,56 +451,58 @@ export async function transferEquipment(id: number, data: {
   motivo: string;
   comentario?: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
 
-  if (equipo.oficina.tipo === 'STOCK') {
-    return assignFromStock(equipo, data, usuarioId);
-  }
+    if (equipo.oficina.tipo === 'STOCK') {
+      return assignFromStock(equipo, data, usuarioId, db);
+    }
 
-  if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
-    throw new AppError(400, 'La oficina asignada sólo se puede cambiar mientras el equipo está en Mantenimiento o en Stock');
-  }
-  if (equipo.oficinaAsignadaId === data.oficinaDestinoId) {
-    throw new AppError(400, 'El equipo ya tiene esa oficina asignada');
-  }
+    if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
+      throw new AppError(400, 'La oficina asignada sólo se puede cambiar mientras el equipo está en Mantenimiento o en Stock');
+    }
+    if (equipo.oficinaAsignadaId === data.oficinaDestinoId) {
+      throw new AppError(400, 'El equipo ya tiene esa oficina asignada');
+    }
 
-  const oficinaDest = await prisma.oficina.findUnique({ where: { id: data.oficinaDestinoId } });
-  if (!oficinaDest) throw new AppError(404, 'Oficina destino no encontrada');
-  if (oficinaDest.tipo === 'MANTENIMIENTO') {
-    throw new AppError(400, 'Mantenimiento es una ubicación temporal y no puede ser la oficina asignada');
-  }
+    const oficinaDest = await db.oficina.findUnique({ where: { id: data.oficinaDestinoId } });
+    if (!oficinaDest) throw new AppError(404, 'Oficina destino no encontrada');
+    if (oficinaDest.tipo === 'MANTENIMIENTO') {
+      throw new AppError(400, 'Mantenimiento es una ubicación temporal y no puede ser la oficina asignada');
+    }
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      oficinaAsignadaId: data.oficinaDestinoId,
-      historial: {
-        create: {
-          accion: 'TRANSFERENCIA',
-          oficinaOrigenId: equipo.oficinaAsignadaId,
-          oficinaDestinoId: data.oficinaDestinoId,
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
+    const updated = await db.equipo.update({
+      where: { id },
+      data: {
+        oficinaAsignadaId: data.oficinaDestinoId,
+        historial: {
+          create: {
+            accion: 'TRANSFERENCIA',
+            oficinaOrigenId: equipo.oficinaAsignadaId,
+            oficinaDestinoId: data.oficinaDestinoId,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+          },
         },
       },
-    },
-    include: {
-      tipoEquipo: true,
-      oficina: {
-        include: { seccion: { include: { ciudad: true } } },
+      include: {
+        tipoEquipo: true,
+        oficina: {
+          include: { seccion: { include: { ciudad: true } } },
+        },
+        oficinaAsignada: {
+          include: { seccion: { include: { ciudad: true } } },
+        },
       },
-      oficinaAsignada: {
-        include: { seccion: { include: { ciudad: true } } },
-      },
-    },
-  });
+    });
 
-  return updated;
+    return updated;
+  });
 }
 
 /**
@@ -442,11 +513,12 @@ async function assignFromStock(
   equipo: { id: number; estado: EstadoEquipo; oficinaId: number },
   data: { oficinaDestinoId: number; motivo: string; comentario?: string },
   usuarioId: number,
+  db: Db,
 ) {
   if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
   if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
 
-  const oficinaDest = await prisma.oficina.findUnique({ where: { id: data.oficinaDestinoId } });
+  const oficinaDest = await db.oficina.findUnique({ where: { id: data.oficinaDestinoId } });
   if (!oficinaDest) throw new AppError(404, 'Oficina destino no encontrada');
   if (oficinaDest.tipo === 'MANTENIMIENTO') {
     throw new AppError(400, 'Para revisar un equipo del stock usá ENTRADA');
@@ -455,7 +527,7 @@ async function assignFromStock(
     throw new AppError(400, 'El equipo ya está en Stock');
   }
 
-  return prisma.equipo.update({
+  return db.equipo.update({
     where: { id: equipo.id },
     data: {
       oficinaId: oficinaDest.id,
@@ -464,7 +536,9 @@ async function assignFromStock(
       ...SALIDA_DE_STOCK,
       historial: {
         create: {
-          accion: 'ASIGNACION',
+          // Mandarlo al Depósito (descarte) no es entregarlo a una oficina:
+          // se registra como traslado para que el historial no diga "asignación".
+          accion: oficinaDest.tipo === 'DEPOSITO' ? 'TRANSFERENCIA' : 'ASIGNACION',
           oficinaOrigenId: equipo.oficinaId,
           oficinaDestinoId: oficinaDest.id,
           usuarioId,
@@ -485,111 +559,115 @@ export async function sendToSupport(id: number, data: {
   motivo: string;
   comentario?: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
-  if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
-  if (equipo.oficina.tipo === 'MANTENIMIENTO') {
-    throw new AppError(400, 'El equipo ya se encuentra en Mantenimiento');
-  }
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    if (equipo.oficina.tipo === 'MANTENIMIENTO') {
+      throw new AppError(400, 'El equipo ya se encuentra en Mantenimiento');
+    }
 
-  const mantenimiento = await getMaintenanceOffice();
+    const mantenimiento = await getMaintenanceOffice(db);
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      estado: 'EN_REPARACION',
-      oficinaId: mantenimiento.id,
-      ...SALIDA_DE_STOCK,
-      historial: {
-        create: {
-          accion: 'ENVIO_SOPORTE',
-          oficinaOrigenId: equipo.oficinaId,
-          oficinaDestinoId: mantenimiento.id,
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
-          // Permite que un equipo NUEVO que entra a Mantenimiento sin haberse
-          // asignado nunca recupere su condición de nuevo en la SALIDA.
-          metadata: { estadoAnterior: equipo.estado },
+    const updated = await db.equipo.update({
+      where: { id },
+      data: {
+        estado: 'EN_REPARACION',
+        oficinaId: mantenimiento.id,
+        ...SALIDA_DE_STOCK,
+        historial: {
+          create: {
+            accion: 'ENVIO_SOPORTE',
+            oficinaOrigenId: equipo.oficinaId,
+            oficinaDestinoId: mantenimiento.id,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+            // Permite que un equipo NUEVO que entra a Mantenimiento sin haberse
+            // asignado nunca recupere su condición de nuevo en la SALIDA.
+            metadata: { estadoAnterior: equipo.estado },
+          },
         },
       },
-    },
-    include: {
-      tipoEquipo: true,
-      oficina: {
-        include: { seccion: { include: { ciudad: true } } },
+      include: {
+        tipoEquipo: true,
+        oficina: {
+          include: { seccion: { include: { ciudad: true } } },
+        },
+        oficinaAsignada: {
+          include: { seccion: { include: { ciudad: true } } },
+        },
       },
-      oficinaAsignada: {
-        include: { seccion: { include: { ciudad: true } } },
-      },
-    },
-  });
+    });
 
-  return updated;
+    return updated;
+  });
 }
 
 export async function exitEquipment(id: number, data: {
   motivo: string;
   comentario?: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true, oficinaAsignada: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
-  if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
-  if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
-    throw new AppError(400, 'Sólo se puede dar SALIDA a un equipo que está en Mantenimiento');
-  }
-  if (equipo.oficinaAsignada.tipo === 'MANTENIMIENTO') {
-    throw new AppError(409, 'El equipo no tiene una oficina asignada válida');
-  }
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true, oficinaAsignada: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
+      throw new AppError(400, 'Sólo se puede dar SALIDA a un equipo que está en Mantenimiento');
+    }
+    if (equipo.oficinaAsignada.tipo === 'MANTENIMIENTO') {
+      throw new AppError(409, 'El equipo no tiene una oficina asignada válida');
+    }
 
-  const esNuevo = await sigueSiendoNuevo(equipo);
-  const vaAStock = equipo.oficinaAsignada.tipo === 'STOCK';
+    const esNuevo = await sigueSiendoNuevo(equipo, db);
+    const vaAStock = equipo.oficinaAsignada.tipo === 'STOCK';
 
-  // Hacia Stock: un equipo NUEVO conserva su estado y queda listo; el resto
-  // queda DISPONIBLE pero "a revisar" hasta que alguien lo marque como listo.
-  const destino = vaAStock
-    ? {
-        estado: esNuevo ? EstadoEquipo.NUEVO : EstadoEquipo.DISPONIBLE,
-        ...entradaAStock(esNuevo ? 'LISTO' : 'A_REVISAR'),
-      }
-    : { estado: estadoPorOficina(equipo.oficinaAsignada.tipo) };
+    // Hacia Stock: un equipo NUEVO conserva su estado y queda listo; el resto
+    // queda DISPONIBLE pero "a revisar" hasta que alguien lo marque como listo.
+    const destino = vaAStock
+      ? {
+          estado: esNuevo ? EstadoEquipo.NUEVO : EstadoEquipo.DISPONIBLE,
+          ...entradaAStock(esNuevo ? 'LISTO' : 'A_REVISAR'),
+        }
+      : { estado: estadoPorOficina(equipo.oficinaAsignada.tipo) };
 
-  const accion = vaAStock
-    ? (esNuevo ? 'TRANSFERENCIA' : 'RETORNO_SOPORTE')
-    : (esNuevo ? 'ASIGNACION' : 'RETORNO_SOPORTE');
+    const accion = vaAStock
+      ? (esNuevo ? 'TRANSFERENCIA' : 'RETORNO_SOPORTE')
+      : (esNuevo ? 'ASIGNACION' : 'RETORNO_SOPORTE');
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      oficinaId: equipo.oficinaAsignadaId,
-      ...destino,
-      historial: {
-        create: {
-          accion,
-          oficinaOrigenId: equipo.oficinaId,
-          oficinaDestinoId: equipo.oficinaAsignadaId,
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
+    const updated = await db.equipo.update({
+      where: { id },
+      data: {
+        oficinaId: equipo.oficinaAsignadaId,
+        ...destino,
+        historial: {
+          create: {
+            accion,
+            oficinaOrigenId: equipo.oficinaId,
+            oficinaDestinoId: equipo.oficinaAsignadaId,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+          },
         },
       },
-    },
-    include: {
-      tipoEquipo: true,
-      oficina: { include: { seccion: { include: { ciudad: true } } } },
-      oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
-    },
-  });
+      include: {
+        tipoEquipo: true,
+        oficina: { include: { seccion: { include: { ciudad: true } } } },
+        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+      },
+    });
 
-  return updated;
+    return updated;
+  });
 }
 
 export async function sendToService(id: number, data: {
@@ -597,45 +675,51 @@ export async function sendToService(id: number, data: {
   motivo: string;
   comentario?: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
-    throw new AppError(400, 'El equipo debe recibir ENTRADA antes de enviarlo a servicio externo');
-  }
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    // Sigue físicamente en Mantenimiento mientras está afuera: sin este chequeo
+    // se podía enviar dos veces y quedaban dos envíos abiertos.
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo ya está en servicio externo');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
+      throw new AppError(400, 'El equipo debe recibir ENTRADA antes de enviarlo a servicio externo');
+    }
 
-  const servicio = await prisma.servicioExterno.findUnique({ where: { id: data.servicioId } });
-  if (!servicio) throw new AppError(404, 'Servicio externo no encontrado');
+    const servicio = await db.servicioExterno.findUnique({ where: { id: data.servicioId } });
+    if (!servicio) throw new AppError(404, 'Servicio externo no encontrado');
 
-  await prisma.envioServicio.create({
-    data: {
-      equipoId: id,
-      servicioId: data.servicioId,
-      tecnicoId: usuarioId,
-      motivo: data.motivo,
-    },
-  });
+    await db.envioServicio.create({
+      data: {
+        equipoId: id,
+        servicioId: data.servicioId,
+        tecnicoId: usuarioId,
+        motivo: data.motivo,
+      },
+    });
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      estado: 'EN_SERVICIO_EXTERNO',
-      historial: {
-        create: {
-          accion: 'ENVIO_SERVICIO_EXTERNO',
-          oficinaOrigenId: equipo.oficinaId,
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
-          metadata: { servicioId: data.servicioId, servicioNombre: servicio.nombre },
+    const updated = await db.equipo.update({
+      where: { id },
+      data: {
+        estado: 'EN_SERVICIO_EXTERNO',
+        historial: {
+          create: {
+            accion: 'ENVIO_SERVICIO_EXTERNO',
+            oficinaOrigenId: equipo.oficinaId,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+            metadata: { servicioId: data.servicioId, servicioNombre: servicio.nombre },
+          },
         },
       },
-    },
-  });
+    });
 
-  return updated;
+    return updated;
+  });
 }
 
 export async function returnFromService(id: number, data: {
@@ -643,48 +727,50 @@ export async function returnFromService(id: number, data: {
   diagnostico?: string;
   comentario?: string;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({ where: { id } });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.estado !== 'EN_SERVICIO_EXTERNO') {
-    throw new AppError(400, 'El equipo no está en servicio externo');
-  }
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({ where: { id } });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado !== 'EN_SERVICIO_EXTERNO') {
+      throw new AppError(400, 'El equipo no está en servicio externo');
+    }
 
-  // Cerrar el EnvioServicio más reciente abierto
-  const envioAbierto = await prisma.envioServicio.findFirst({
-    where: { equipoId: id, fechaRetorno: null },
-    orderBy: { fechaEnvio: 'desc' },
-  });
-
-  if (envioAbierto) {
-    await prisma.envioServicio.update({
-      where: { id: envioAbierto.id },
-      data: {
-        fechaRetorno: new Date(),
-        diagnostico: data.diagnostico,
-      },
+    // Cerrar el EnvioServicio más reciente abierto
+    const envioAbierto = await db.envioServicio.findFirst({
+      where: { equipoId: id, fechaRetorno: null },
+      orderBy: { fechaEnvio: 'desc' },
     });
-  }
 
-  // Derivar estado de la oficina actual, no hardcodear ACTIVO
-  const oficinaActual = await prisma.oficina.findUnique({ where: { id: equipo.oficinaId } });
-  const estadoDerivado = oficinaActual ? estadoPorOficina(oficinaActual.tipo) : 'ACTIVO';
+    if (envioAbierto) {
+      await db.envioServicio.update({
+        where: { id: envioAbierto.id },
+        data: {
+          fechaRetorno: new Date(),
+          diagnostico: data.diagnostico,
+        },
+      });
+    }
 
-  const updated = await prisma.equipo.update({
-    where: { id },
-    data: {
-      estado: estadoDerivado,
-      historial: {
-        create: {
-          accion: 'RETORNO_SERVICIO_EXTERNO',
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
+    // Derivar estado de la oficina actual, no hardcodear ACTIVO
+    const oficinaActual = await db.oficina.findUnique({ where: { id: equipo.oficinaId } });
+    const estadoDerivado = oficinaActual ? estadoPorOficina(oficinaActual.tipo) : 'ACTIVO';
+
+    const updated = await db.equipo.update({
+      where: { id },
+      data: {
+        estado: estadoDerivado,
+        historial: {
+          create: {
+            accion: 'RETORNO_SERVICIO_EXTERNO',
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+          },
         },
       },
-    },
-  });
+    });
 
-  return updated;
+    return updated;
+  });
 }
 
 /**
@@ -698,48 +784,50 @@ export async function sendToStock(id: number, data: {
   comentario?: string;
   condicion?: CondicionEquipo;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
-  if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
-  if (equipo.oficina.tipo === 'STOCK') throw new AppError(400, 'El equipo ya está en Stock');
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    if (equipo.oficina.tipo === 'STOCK') throw new AppError(400, 'El equipo ya está en Stock');
 
-  const stock = await getStockOffice();
-  const esNuevo = await sigueSiendoNuevo(equipo);
+    const stock = await getStockOffice(db);
+    const esNuevo = await sigueSiendoNuevo(equipo, db);
 
-  return prisma.equipo.update({
-    where: { id },
-    data: {
-      oficinaId: stock.id,
-      oficinaAsignadaId: stock.id,
-      estado: esNuevo ? EstadoEquipo.NUEVO : EstadoEquipo.DISPONIBLE,
-      ...entradaAStock(esNuevo ? 'LISTO' : 'A_REVISAR'),
-      ...(data.condicion ? { condicion: data.condicion } : {}),
-      historial: {
-        create: {
-          accion: 'TRANSFERENCIA',
-          oficinaOrigenId: equipo.oficinaId,
-          oficinaDestinoId: stock.id,
-          usuarioId,
-          motivo: data.motivo,
-          comentario: data.comentario,
-          metadata: {
-            paseAStock: true,
-            estadoAnterior: equipo.estado,
-            oficinaAsignadaAnteriorId: equipo.oficinaAsignadaId,
-            ...(data.condicion ? { condicion: data.condicion } : {}),
+    return db.equipo.update({
+      where: { id },
+      data: {
+        oficinaId: stock.id,
+        oficinaAsignadaId: stock.id,
+        estado: esNuevo ? EstadoEquipo.NUEVO : EstadoEquipo.DISPONIBLE,
+        ...entradaAStock(esNuevo ? 'LISTO' : 'A_REVISAR'),
+        ...(data.condicion ? { condicion: data.condicion } : {}),
+        historial: {
+          create: {
+            accion: 'TRANSFERENCIA',
+            oficinaOrigenId: equipo.oficinaId,
+            oficinaDestinoId: stock.id,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+            metadata: {
+              paseAStock: true,
+              estadoAnterior: equipo.estado,
+              oficinaAsignadaAnteriorId: equipo.oficinaAsignadaId,
+              ...(data.condicion ? { condicion: data.condicion } : {}),
+            },
           },
         },
       },
-    },
-    include: {
-      tipoEquipo: true,
-      oficina: { include: { seccion: { include: { ciudad: true } } } },
-      oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
-    },
+      include: {
+        tipoEquipo: true,
+        oficina: { include: { seccion: { include: { ciudad: true } } } },
+        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+      },
+    });
   });
 }
 
@@ -776,36 +864,38 @@ export async function setStockStage(id: number, data: {
   comentario?: string;
   condicion?: CondicionEquipo;
 }, usuarioId: number) {
-  const equipo = await prisma.equipo.findUnique({
-    where: { id },
-    include: { oficina: true },
-  });
-  if (!equipo) throw new AppError(404, 'Equipo no encontrado');
-  if (equipo.oficina.tipo !== 'STOCK') {
-    throw new AppError(400, 'El equipo no está en Stock');
-  }
-  if (equipo.stockEtapa === data.etapa) {
-    throw new AppError(400, data.etapa === 'LISTO' ? 'El equipo ya está listo' : 'El equipo ya está a revisar');
-  }
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.oficina.tipo !== 'STOCK') {
+      throw new AppError(400, 'El equipo no está en Stock');
+    }
+    if (equipo.stockEtapa === data.etapa) {
+      throw new AppError(400, data.etapa === 'LISTO' ? 'El equipo ya está listo' : 'El equipo ya está a revisar');
+    }
 
-  return prisma.equipo.update({
-    where: { id },
-    data: {
-      stockEtapa: data.etapa,
-      ...(data.condicion ? { condicion: data.condicion } : {}),
-      // Si no tenía fecha (equipo cargado a mano en Stock), arranca a contar ahora.
-      ...(equipo.stockDesde ? {} : { stockDesde: new Date() }),
-      historial: {
-        create: {
-          accion: 'CAMBIO_ESTADO',
-          oficinaDestinoId: equipo.oficinaId,
-          usuarioId,
-          motivo: data.etapa === 'LISTO' ? 'Revisado: listo para entregar' : 'Marcado para revisar',
-          comentario: data.comentario,
-          metadata: { stockEtapa: data.etapa, ...(data.condicion ? { condicion: data.condicion } : {}) },
+    return db.equipo.update({
+      where: { id },
+      data: {
+        stockEtapa: data.etapa,
+        ...(data.condicion ? { condicion: data.condicion } : {}),
+        // Si no tenía fecha (equipo cargado a mano en Stock), arranca a contar ahora.
+        ...(equipo.stockDesde ? {} : { stockDesde: new Date() }),
+        historial: {
+          create: {
+            accion: 'CAMBIO_ESTADO',
+            oficinaDestinoId: equipo.oficinaId,
+            usuarioId,
+            motivo: data.etapa === 'LISTO' ? 'Revisado: listo para entregar' : 'Marcado para revisar',
+            comentario: data.comentario,
+            metadata: { stockEtapa: data.etapa, ...(data.condicion ? { condicion: data.condicion } : {}) },
+          },
         },
       },
-    },
+    });
   });
 }
 

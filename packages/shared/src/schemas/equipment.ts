@@ -52,3 +52,29 @@ export const sendToStockSchema = z.object({
   comentario: z.string().optional(),
   condicion: condicionEquipoSchema.optional(),
 });
+
+/**
+ * Texto opcional que en edición se puede borrar: `null` o "" (o sólo espacios)
+ * se guardan como null; `undefined` significa "no tocar".
+ */
+const clearableText = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((v) => (v === undefined ? undefined : v === null ? null : v.trim() || null));
+
+/** Edición de equipo: como el alta, pero los campos opcionales se pueden vaciar. */
+export const updateEquipmentSchema = createEquipmentSchema.partial().extend({
+  modelo: clearableText,
+  templateId: z.number().int().nullable().optional(),
+  ip: clearableText,
+  mac: clearableText,
+  matricula: clearableText,
+  asignadoA: clearableText,
+  proveedor: clearableText,
+  nroInventario: clearableText,
+  observacion: clearableText,
+  motivo: z.string().trim().min(1, 'El motivo es obligatorio'),
+});
+
+export type UpdateEquipmentInput = z.infer<typeof updateEquipmentSchema>;

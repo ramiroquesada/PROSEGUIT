@@ -211,7 +211,8 @@ export function useSendToService() {
     mutationFn: ({ id, ...data }: { id: number; servicioId: number; motivo: string; comentario?: string }) =>
       api.post(`/equipment/${id}/send-to-service`, data),
     onSuccess: (_data, { id }) => {
-      qc.invalidateQueries({ queryKey: ['equipment', id] });
+      // Prefijo completo: refresca ficha, listado, stock y panel de ubicaciones
+      qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -224,7 +225,7 @@ export function useReturnFromService() {
     mutationFn: ({ id, ...data }: { id: number; motivo: string; diagnostico?: string; comentario?: string }) =>
       api.post(`/equipment/${id}/return-from-service`, data),
     onSuccess: (_data, { id }) => {
-      qc.invalidateQueries({ queryKey: ['equipment', id] });
+      qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -242,6 +243,7 @@ export function useUploadEquipmentImage() {
     },
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment', id] });
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
     },
   });
 }
@@ -253,6 +255,7 @@ export function useDeleteEquipmentImage() {
       api.delete(`/equipment/${equipoId}/images/${imageId}`),
     onSuccess: (_data, { equipoId }) => {
       qc.invalidateQueries({ queryKey: ['equipment', equipoId] });
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', equipoId] });
     },
   });
 }

@@ -11,6 +11,8 @@ interface HistorialEntry {
   usuario: { id: number; nombre: string; ficha: number };
   oficinaOrigen: { id: number; nombre: string } | null;
   oficinaDestino: { id: number; nombre: string } | null;
+  /** En EDICION: { cambios: { campo: { antes, despues } } } */
+  metadata?: { cambios?: Record<string, { antes: string | null; despues: string | null }> } | null;
 }
 
 interface HistoryFilters {

@@ -48,6 +48,7 @@ beforeEach(() => {
   mockPrisma.$transaction.mockImplementation(async (callback) => callback(mockPrisma));
   mockPrisma.$queryRaw.mockResolvedValue([]);
   mockPrisma.prestamo.count.mockResolvedValue(0);
+  mockPrisma.oficina.findUnique.mockResolvedValue({ id: 2, tipo: 'OFICINA' });
 });
 
 describe('createLoan', () => {
@@ -64,7 +65,7 @@ describe('createLoan', () => {
   });
 
   it('rechaza un préstamo activo aunque el estado heredado siga en ACTIVO', async () => {
-    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO' });
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO', oficina: { tipo: 'OFICINA' } });
     mockPrisma.prestamo.findFirst.mockResolvedValue({ id: 10 });
 
     await expect(createLoan({
@@ -77,7 +78,7 @@ describe('createLoan', () => {
   });
 
   it('crea préstamo, estado e historial en la misma transacción', async () => {
-    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO' });
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO', oficina: { tipo: 'OFICINA' } });
     mockPrisma.prestamo.findFirst.mockResolvedValue(null);
     mockPrisma.funcionario.upsert.mockResolvedValue({ ficha: 1234 });
     mockPrisma.prestamo.create.mockResolvedValue({ id: 20, equipoId: 5 });
@@ -97,6 +98,31 @@ describe('createLoan', () => {
         historial: { create: expect.objectContaining({ accion: 'PRESTAMO' }) },
       }),
     }));
+  });
+
+  const base = { equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 1234 };
+
+  it('no presta un equipo en servicio externo', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'EN_SERVICIO_EXTERNO', oficina: { tipo: 'MANTENIMIENTO' } });
+    await expect(createLoan(base, 1)).rejects.toThrow(/servicio externo/);
+    expect(mockPrisma.prestamo.create).not.toHaveBeenCalled();
+  });
+
+  it('no presta un equipo que está en Mantenimiento', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 99, estado: 'EN_REPARACION', oficina: { tipo: 'MANTENIMIENTO' } });
+    await expect(createLoan(base, 1)).rejects.toThrow(/Mantenimiento/);
+  });
+
+  it('responde 404 (no 500) si la oficina destino no existe', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO', oficina: { tipo: 'OFICINA' } });
+    mockPrisma.oficina.findUnique.mockResolvedValue(null);
+    await expect(createLoan(base, 1)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('no presta hacia Stock o Depósito', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO', oficina: { tipo: 'OFICINA' } });
+    mockPrisma.oficina.findUnique.mockResolvedValue({ id: 2, tipo: 'DEPOSITO' });
+    await expect(createLoan(base, 1)).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 
