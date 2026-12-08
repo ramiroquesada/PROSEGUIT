@@ -6,9 +6,9 @@ export async function listHandler(req: Request, res: Response) {
   const pagination = parsePagination(req.query);
   const filters = {
     software: req.query.software as string | undefined,
-    estado: (req.query.estado as 'VIGENTE' | 'POR_VENCER' | 'VENCIDA' | undefined) || undefined,
-    equipoId: req.query.equipoId ? Number(req.query.equipoId) : undefined,
-    search: req.query.search as string | undefined,
+    estado: licensesService.isLicenseStatus(req.query.estado) ? req.query.estado : undefined,
+    equipoId: Number.isInteger(Number(req.query.equipoId)) && Number(req.query.equipoId) > 0 ? Number(req.query.equipoId) : undefined,
+    search: typeof req.query.search === 'string' && req.query.search.trim() ? req.query.search.trim() : undefined,
   };
 
   const result = await licensesService.listLicenses(pagination, filters);

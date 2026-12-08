@@ -108,6 +108,12 @@ export async function refreshAccessToken(refreshToken: string) {
     throw new AppError(401, 'Refresh token inválido');
   }
 
+  // Un usuario desactivado no puede seguir renovando la sesión: se cortan todas.
+  if (!stored.usuario.activo) {
+    await prisma.refreshToken.deleteMany({ where: { usuarioId: stored.usuario.id } });
+    throw new AppError(401, 'Usuario inactivo');
+  }
+
   const payload: JwtPayload = {
     userId: stored.usuario.id,
     ficha: stored.usuario.ficha,

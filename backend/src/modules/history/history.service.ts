@@ -1,34 +1,47 @@
+import type { AccionTipo, Prisma } from '@prisma/client';
 import { prisma } from '../../utils/prisma.js';
 import { paginatedResult, type PaginationParams } from '../../utils/pagination.js';
+import { positiveInt } from '../../utils/query-params.js';
 
 interface HistoryFilters {
   equipoId?: number;
-  accion?: string;
+  accion?: AccionTipo;
   usuarioId?: number;
   desde?: Date;
   hasta?: Date;
   search?: string;
 }
 
-export async function listHistory(pagination: PaginationParams, filters: HistoryFilters) {
-  const where: any = {};
+/** Arma el where del historial (exportado para poder testearlo sin base) */
+export function buildHistoryWhere(filters: HistoryFilters): Prisma.HistorialWhereInput {
+  const where: Prisma.HistorialWhereInput = {};
 
   if (filters.equipoId) where.equipoId = filters.equipoId;
   if (filters.accion) where.accion = filters.accion;
   if (filters.usuarioId) where.usuarioId = filters.usuarioId;
 
   if (filters.desde || filters.hasta) {
-    where.fecha = {};
-    if (filters.desde) where.fecha.gte = filters.desde;
-    if (filters.hasta) where.fecha.lte = filters.hasta;
+    where.fecha = {
+      ...(filters.desde ? { gte: filters.desde } : {}),
+      ...(filters.hasta ? { lte: filters.hasta } : {}),
+    };
   }
 
   if (filters.search) {
+    // El buscador dice "Serie, motivo…": un número busca también la serie exacta
+    const serie = positiveInt(filters.search);
     where.OR = [
       { motivo: { contains: filters.search, mode: 'insensitive' } },
       { comentario: { contains: filters.search, mode: 'insensitive' } },
+      ...(serie ? [{ equipo: { serie } }] : []),
     ];
   }
+
+  return where;
+}
+
+export async function listHistory(pagination: PaginationParams, filters: HistoryFilters) {
+  const where = buildHistoryWhere(filters);
 
   const [data, total] = await Promise.all([
     prisma.historial.findMany({

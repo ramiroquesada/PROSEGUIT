@@ -9,7 +9,7 @@ const router = Router();
 
 router.use(authMiddleware);
 
-const updateSchema = createUserSchema.partial().extend({
+const updateSchema = createUserSchema.omit({ ficha: true }).partial().extend({
   activo: z.boolean().optional(),
 });
 

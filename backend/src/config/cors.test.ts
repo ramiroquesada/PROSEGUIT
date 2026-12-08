@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// La app real consulta la base en /health; acá no hay base, así que se simula OK.
+vi.mock('../utils/prisma.js', () => ({ prisma: { $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]) } }));
+
 import request from 'supertest';
 import app from '../app.js';
 import { isOriginAllowed, isSameOrigin, type OriginPolicy } from './cors.js';

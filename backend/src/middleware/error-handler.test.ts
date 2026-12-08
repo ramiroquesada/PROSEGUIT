@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import multer from 'multer';
 import type { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AppError, errorHandler } from './error-handler.js';
 
 function run(err: Error) {
@@ -27,5 +28,32 @@ describe('errorHandler', () => {
     const { status, body } = run(new AppError(400, 'Formato no soportado'));
     expect(status).toBe(400);
     expect(body.error).toBe('Formato no soportado');
+  });
+
+  const prismaError = (code: string, meta?: Record<string, unknown>) =>
+    new Prisma.PrismaClientKnownRequestError('boom', { code, clientVersion: 'test', meta });
+
+  it('un valor repetido (P2002) responde 409 nombrando el campo', () => {
+    const { status, body } = run(prismaError('P2002', { target: ['matricula'] }));
+    expect(status).toBe(409);
+    expect(body.error).toMatch(/matrícula/);
+  });
+
+  it('una restricción de clave foránea (P2003) responde 409', () => {
+    expect(run(prismaError('P2003')).status).toBe(409);
+  });
+
+  it('un registro inexistente (P2025) responde 404', () => {
+    expect(run(prismaError('P2025')).status).toBe(404);
+  });
+
+  it('un error de validación de Prisma (p. ej. id NaN) responde 400', () => {
+    const err = new Prisma.PrismaClientValidationError('Argument id: Got invalid value NaN', { clientVersion: 'test' });
+    expect(run(err).status).toBe(400);
+  });
+
+  it('un JSON mal formado responde 400', () => {
+    const err = Object.assign(new SyntaxError('Unexpected token'), { type: 'entity.parse.failed' });
+    expect(run(err).status).toBe(400);
   });
 });

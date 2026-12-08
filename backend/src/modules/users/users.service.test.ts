@@ -6,7 +6,9 @@ vi.mock('../../utils/prisma.js', () => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
+    refreshToken: { deleteMany: vi.fn() },
   },
 }));
 
@@ -17,7 +19,7 @@ vi.mock('bcryptjs', () => ({
   },
 }));
 
-import { createUser, resetPassword, changePassword } from './users.service.js';
+import { createUser, resetPassword, changePassword, updateUser } from './users.service.js';
 import { prisma } from '../../utils/prisma.js';
 import bcrypt from 'bcryptjs';
 
@@ -172,5 +174,51 @@ describe('changePassword', () => {
 
     await expect(changePassword(999, { currentPassword: 'pass', newPassword: 'new' }))
       .rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+// ─── updateUser ───────────────────────────────────────────────────────────────
+
+describe('updateUser', () => {
+  const db = prisma as unknown as {
+    usuario: Record<string, ReturnType<typeof vi.fn>>;
+    refreshToken: { deleteMany: ReturnType<typeof vi.fn> };
+  };
+  const admin = { id: 1, ficha: 9999, rol: 'ADMIN', activo: true };
+  const tecnico = { id: 2, ficha: 7844, rol: 'TECNICO', activo: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.usuario.update.mockImplementation(async ({ data }) => ({ ...tecnico, ...data }));
+  });
+
+  it('no deja que un admin se desactive a sí mismo', async () => {
+    db.usuario.findUnique.mockResolvedValue(admin);
+    await expect(updateUser(1, { activo: false }, 1)).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.usuario.update).not.toHaveBeenCalled();
+  });
+
+  it('no deja quitar el último administrador activo', async () => {
+    db.usuario.findUnique.mockResolvedValue({ ...admin, id: 3 });
+    db.usuario.count.mockResolvedValue(0);
+    await expect(updateUser(3, { rol: 'TECNICO' }, 1)).rejects.toThrow(/al menos un administrador/);
+  });
+
+  it('desactivar corta las sesiones del usuario', async () => {
+    db.usuario.findUnique.mockResolvedValue(tecnico);
+    await updateUser(2, { activo: false }, 1);
+    expect(db.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { usuarioId: 2 } });
+  });
+
+  it('cambiar solo el nombre no toca las sesiones', async () => {
+    db.usuario.findUnique.mockResolvedValue(tecnico);
+    await updateUser(2, { nombre: 'Otro nombre' }, 1);
+    expect(db.refreshToken.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('ignora la ficha aunque llegue en los datos', async () => {
+    db.usuario.findUnique.mockResolvedValue(tecnico);
+    await updateUser(2, { nombre: 'X', ficha: 1 } as never, 1);
+    expect(db.usuario.update.mock.calls[0][0].data).not.toHaveProperty('ficha', 1);
   });
 });

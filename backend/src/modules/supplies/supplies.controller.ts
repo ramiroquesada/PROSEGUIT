@@ -2,19 +2,13 @@ import type { Request, Response } from 'express';
 import type { TipoMovimientoInsumo } from '@prisma/client';
 import * as service from './supplies.service.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { parseDayBoundary } from '../../utils/day-range.js';
 
 const TIPOS: TipoMovimientoInsumo[] = ['INGRESO', 'ENTREGA', 'AJUSTE'];
 
 function positiveInt(value: unknown): number | undefined {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : undefined;
-}
-
-/** Acepta fechas `YYYY-MM-DD`; `hasta` incluye el día completo. */
-function parseDay(value: unknown, endOfDay: boolean): Date | undefined {
-  if (typeof value !== 'string' || !value) return undefined;
-  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${endOfDay ? '23:59:59.999' : '00:00:00'}` : value);
-  return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
 export async function listCategoriesHandler(_req: Request, res: Response) {
@@ -60,7 +54,7 @@ export async function listMovementsHandler(req: Request, res: Response) {
     categoriaId: positiveInt(req.query.categoriaId),
     oficinaId: positiveInt(req.query.oficinaId),
     tipo: tipo && TIPOS.includes(tipo) ? tipo : undefined,
-    desde: parseDay(req.query.desde, false),
-    hasta: parseDay(req.query.hasta, true),
+    desde: parseDayBoundary(req.query.desde, 'start'),
+    hasta: parseDayBoundary(req.query.hasta, 'end'),
   }));
 }

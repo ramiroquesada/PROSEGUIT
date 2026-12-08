@@ -1,25 +1,18 @@
 import type { Request, Response } from 'express';
+import { AccionTipo } from '@prisma/client';
 import * as historyService from './history.service.js';
 import { parsePagination } from '../../utils/pagination.js';
-import { z } from 'zod';
-
-const dateSchema = z.coerce.date();
-
-function parseDate(value: unknown): Date | undefined {
-  if (!value) return undefined;
-  const result = dateSchema.safeParse(value);
-  return result.success ? result.data : undefined;
-}
+import { parseDayRange } from '../../utils/day-range.js';
+import { enumValue, nonEmptyString, positiveInt } from '../../utils/query-params.js';
 
 export async function listHandler(req: Request, res: Response) {
   const pagination = parsePagination(req.query);
   const filters = {
-    equipoId: req.query.equipoId ? Number(req.query.equipoId) : undefined,
-    accion: req.query.accion as string | undefined,
-    usuarioId: req.query.usuarioId ? Number(req.query.usuarioId) : undefined,
-    desde: parseDate(req.query.desde),
-    hasta: parseDate(req.query.hasta),
-    search: req.query.search as string | undefined,
+    equipoId: positiveInt(req.query.equipoId),
+    accion: enumValue(req.query.accion, AccionTipo),
+    usuarioId: positiveInt(req.query.usuarioId),
+    ...parseDayRange(req.query.desde, req.query.hasta),
+    search: nonEmptyString(req.query.search),
   };
 
   const result = await historyService.listHistory(pagination, filters);

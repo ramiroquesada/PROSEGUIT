@@ -273,6 +273,20 @@ describe('refreshAccessToken', () => {
       .rejects.toMatchObject({ statusCode: 401 });
     expect(mockPrisma.refreshToken.delete).toHaveBeenCalledOnce();
   });
+
+  it('rechaza a un usuario desactivado y le corta todas las sesiones', async () => {
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({
+      ...storedToken,
+      usuario: { ...activeUser, activo: false },
+    });
+    mockJwt.verify.mockReturnValue({});
+    mockPrisma.refreshToken.deleteMany.mockResolvedValue({ count: 2 });
+
+    await expect(refreshAccessToken('old-refresh-token'))
+      .rejects.toMatchObject({ statusCode: 401 });
+    expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { usuarioId: activeUser.id } });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
 });
 
 // ─── logout ──────────────────────────────────────────────────────────────────

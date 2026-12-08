@@ -88,13 +88,31 @@ export async function updateUser(id: number, data: {
   rol?: 'ADMIN' | 'TECNICO';
   activo?: boolean;
   oficinaId?: number;
-}) {
+}, actorId?: number) {
   const existing = await prisma.usuario.findUnique({ where: { id } });
   if (!existing) throw new AppError(404, 'Usuario no encontrado');
 
-  return prisma.usuario.update({
+  // Solo estos campos se pueden editar: la ficha identifica al usuario y no cambia.
+  const { nombre, email, rol, activo, oficinaId } = data;
+  const desactiva = activo === false && existing.activo;
+  const quitaAdmin = rol !== undefined && rol !== 'ADMIN' && existing.rol === 'ADMIN';
+
+  if (actorId === id && (desactiva || quitaAdmin)) {
+    throw new AppError(400, 'No podés desactivarte ni quitarte el rol de administrador a vos mismo');
+  }
+
+  if ((desactiva || quitaAdmin) && existing.rol === 'ADMIN' && existing.activo) {
+    const otrosAdmins = await prisma.usuario.count({
+      where: { rol: 'ADMIN', activo: true, NOT: { id } },
+    });
+    if (otrosAdmins === 0) {
+      throw new AppError(400, 'Tiene que quedar al menos un administrador activo');
+    }
+  }
+
+  const updated = await prisma.usuario.update({
     where: { id },
-    data,
+    data: { nombre, email, rol, activo, oficinaId },
     select: {
       id: true,
       nombre: true,
@@ -104,6 +122,14 @@ export async function updateUser(id: number, data: {
       activo: true,
     },
   });
+
+  // Desactivar o cambiar el rol corta las sesiones abiertas: el próximo refresh
+  // obliga a volver a entrar (o lo impide, si quedó inactivo).
+  if (desactiva || (rol !== undefined && rol !== existing.rol)) {
+    await prisma.refreshToken.deleteMany({ where: { usuarioId: id } });
+  }
+
+  return updated;
 }
 
 export async function resetPassword(id: number, actorId?: number, ctx?: AccessContext) {

@@ -36,8 +36,15 @@ export default function UsersPage() {
     }
   }
 
-  async function handleToggleActivo(id: number, activo: boolean) {
-    await updateMutation.mutateAsync({ id, activo: !activo });
+  async function handleToggleActivo(id: number, activo: boolean, nombre: string) {
+    if (activo && !confirm(`¿Desactivar a ${nombre}? Se cerrarán sus sesiones y no podrá volver a entrar hasta que lo actives.`)) {
+      return;
+    }
+    try {
+      await updateMutation.mutateAsync({ id, activo: !activo });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo cambiar el estado del usuario');
+    }
   }
 
   async function handleResetPassword(id: number, nombre: string) {
@@ -179,7 +186,7 @@ Va a tener que volver a iniciar sesión (en 15 minutos como máximo).`)) return;
                     <button
                       className={styles.toggleBtn}
                       data-active={u.activo}
-                      onClick={() => handleToggleActivo(u.id, u.activo)}
+                      onClick={() => handleToggleActivo(u.id, u.activo, u.nombre)}
                       disabled={u.id === currentUser?.id}
                     >
                       {u.activo ? 'Activo' : 'Inactivo'}

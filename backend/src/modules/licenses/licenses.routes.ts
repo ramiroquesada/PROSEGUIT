@@ -8,6 +8,10 @@ const router = Router();
 
 router.use(authMiddleware);
 
+// El formulario manda solo la fecha (YYYY-MM-DD, lo que da un <input type="date">);
+// también se acepta fecha y hora ISO completa para clientes de API.
+const fechaSchema = z.union([z.iso.date(), z.iso.datetime()], { error: 'Fecha inválida' });
+
 const createSchema = z.object({
   software: z.string().min(1, 'Software es requerido').max(100),
   version: z.string().max(50).optional(),
@@ -15,8 +19,8 @@ const createSchema = z.object({
   tipo: z.string().max(50).optional(),
   proveedor: z.string().max(200).optional(),
   precioCompra: z.number().positive().optional(),
-  fechaCompra: z.string().datetime().optional(),
-  fechaExpiracion: z.string().datetime().optional(),
+  fechaCompra: fechaSchema.optional(),
+  fechaExpiracion: fechaSchema.optional(),
   sinExpiracion: z.boolean().optional().default(false),
   observacion: z.string().optional(),
   equipoId: z.number().int().positive().optional(),
@@ -28,8 +32,8 @@ const updateSchema = createSchema.partial().extend({
   tipo: z.string().max(50).nullable().optional(),
   proveedor: z.string().max(200).nullable().optional(),
   precioCompra: z.number().positive().nullable().optional(),
-  fechaCompra: z.string().datetime().nullable().optional(),
-  fechaExpiracion: z.string().datetime().nullable().optional(),
+  fechaCompra: fechaSchema.nullable().optional(),
+  fechaExpiracion: fechaSchema.nullable().optional(),
   observacion: z.string().nullable().optional(),
   equipoId: z.number().int().positive().nullable().optional(),
 });
@@ -41,5 +45,7 @@ router.get('/:id', controller.getOneHandler);
 router.post('/', validate(createSchema), controller.createHandler);
 router.put('/:id', validate(updateSchema), controller.updateHandler);
 router.delete('/:id', controller.deleteHandler);
+
+export { createSchema as createLicenseSchema, updateSchema as updateLicenseSchema };
 
 export default router;

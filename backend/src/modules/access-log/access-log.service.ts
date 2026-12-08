@@ -92,8 +92,8 @@ export async function listAccess(pagination: PaginationParams, filters: AccessFi
   if (filters.desde || filters.hasta) {
     where.fecha = {};
     if (filters.desde) where.fecha.gte = filters.desde;
-    // "hasta" viene como día: incluir el día completo
-    if (filters.hasta) where.fecha.lt = new Date(filters.hasta.getTime() + 24 * 60 * 60 * 1000);
+    // "hasta" ya llega como fin del día (parseDayRange)
+    if (filters.hasta) where.fecha.lte = filters.hasta;
   }
 
   const [data, total] = await Promise.all([

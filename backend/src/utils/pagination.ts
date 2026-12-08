@@ -4,8 +4,13 @@ export interface PaginationParams {
 }
 
 export function parsePagination(query: Record<string, unknown>): PaginationParams {
-  const page = Math.max(1, parseInt(String(query.page || '1'), 10));
-  const limit = Math.min(100, Math.max(1, parseInt(String(query.limit || '20'), 10)));
+  // `?page=abc` daba NaN y Prisma respondía 500: un valor inválido vuelve al default
+  const toInt = (value: unknown, fallback: number) => {
+    const n = parseInt(String(value ?? ''), 10);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const page = Math.min(100_000, Math.max(1, toInt(query.page, 1)));
+  const limit = Math.min(100, Math.max(1, toInt(query.limit, 20)));
   return { page, limit };
 }
 

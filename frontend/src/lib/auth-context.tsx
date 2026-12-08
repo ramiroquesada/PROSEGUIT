@@ -1,4 +1,5 @@
 import { createContext, use, useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from './api-client';
 
 interface User {
@@ -20,6 +21,9 @@ interface AuthState {
 export const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // Al salir se borra todo lo cacheado: en una PC compartida, el siguiente
+  // usuario no tiene que ver datos (ni permisos) del anterior.
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(() => {
     const stored = localStorage.getItem('user');
     return stored ? JSON.parse(stored) : null;
@@ -34,8 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     api.setTokens(data.accessToken, data.refreshToken);
     localStorage.setItem('user', JSON.stringify(data.usuario));
+    queryClient.clear();
     setUser(data.usuario);
-  }, []);
+  }, [queryClient]);
 
   const updateUser = useCallback((patch: Partial<User>) => {
     setUser((prev) => {
@@ -56,18 +61,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     api.clearTokens();
     localStorage.removeItem('user');
+    queryClient.clear();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     function handleAuthExpired() {
       localStorage.removeItem('user');
+      queryClient.clear();
       setUser(null);
       window.location.href = '/login';
     }
     window.addEventListener('auth:expired', handleAuthExpired);
     return () => window.removeEventListener('auth:expired', handleAuthExpired);
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext value={{

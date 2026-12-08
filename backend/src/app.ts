@@ -19,6 +19,7 @@ import accessLogRoutes from './modules/access-log/access-log.routes.js';
 import suppliesRoutes from './modules/supplies/supplies.routes.js';
 import equipmentTypesRoutes from './modules/equipment-types/equipment-types.routes.js';
 import { APP_VERSION } from './config/version.js';
+import { prisma } from './utils/prisma.js';
 
 const app = express();
 
@@ -28,7 +29,14 @@ mkdirSync(uploadsDir, { recursive: true });
 app.use(requestIdMiddleware);
 app.use(cors(corsOptionsDelegate));
 app.use(express.json());
-app.use('/uploads', express.static(uploadsDir));
+// Las fotos se sirven con cabeceras que impiden que el navegador las interprete
+// como otra cosa que una imagen (defensa extra si algún archivo raro llegara al disco).
+app.use('/uploads', express.static(uploadsDir, {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; sandbox");
+  },
+}));
 
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -39,14 +47,31 @@ app.use((_req, res, next) => {
   next();
 });
 
-app.get('/api/v1/health', (_req, res) => {
-  res.json({
-    status: 'ok',
+/** Consulta real a la base con un tope de tiempo, para que el healthcheck no mienta */
+async function checkDatabase(timeoutMs = 2000): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      prisma.$queryRaw`SELECT 1`,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), timeoutMs); }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Público (lo usan Docker y el deploy): no expone memoria ni detalles internos.
+app.get('/api/v1/health', async (_req, res) => {
+  const dbOk = await checkDatabase();
+  res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? 'ok' : 'error',
     version: APP_VERSION,
     timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    memory: process.memoryUsage(),
-    db: 'connected',
+    uptime: Math.round(process.uptime()),
+    db: dbOk ? 'connected' : 'unreachable',
   });
 });
 

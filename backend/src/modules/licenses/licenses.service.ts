@@ -1,10 +1,11 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { paginatedResult, type PaginationParams } from '../../utils/pagination.js';
 
 type LicenseStatus = 'VIGENTE' | 'POR_VENCER' | 'VENCIDA' | 'PERPETUA' | 'SIN_FECHA';
 
-function resolveLicenseStatus(
+export function resolveLicenseStatus(
   fechaExpiracion: Date | null | undefined,
   sinExpiracion: boolean,
 ): LicenseStatus {
@@ -26,10 +27,35 @@ interface LicenseFilters {
   search?: string;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Traduce un estado derivado a condiciones de base de datos, con los mismos cortes
+ * que resolveLicenseStatus. Así el filtro se aplica antes de paginar y el total es real.
+ */
+export function licenseStatusWhere(estado: LicenseStatus, now = new Date()): Prisma.LicenciaWhereInput {
+  const in30 = new Date(now.getTime() + 30 * DAY_MS);
+  switch (estado) {
+    case 'PERPETUA':   return { sinExpiracion: true };
+    case 'SIN_FECHA':  return { sinExpiracion: false, fechaExpiracion: null };
+    case 'VENCIDA':    return { sinExpiracion: false, fechaExpiracion: { lt: now } };
+    case 'POR_VENCER': return { sinExpiracion: false, fechaExpiracion: { gte: now, lte: in30 } };
+    case 'VIGENTE':    return { sinExpiracion: false, fechaExpiracion: { gt: in30 } };
+  }
+}
+
+const LICENSE_STATUSES: readonly LicenseStatus[] = ['VIGENTE', 'POR_VENCER', 'VENCIDA', 'PERPETUA', 'SIN_FECHA'];
+
+export function isLicenseStatus(value: unknown): value is LicenseStatus {
+  return typeof value === 'string' && (LICENSE_STATUSES as readonly string[]).includes(value);
+}
+
 export async function listLicenses(pagination: PaginationParams, filters: LicenseFilters) {
-  const where: any = {};
+  const where: Prisma.LicenciaWhereInput = {};
+  const and: Prisma.LicenciaWhereInput[] = [];
 
   if (filters.equipoId) where.equipoId = filters.equipoId;
+  if (filters.estado) and.push(licenseStatusWhere(filters.estado));
 
   if (filters.software) {
     where.software = { contains: filters.software, mode: 'insensitive' };
@@ -37,12 +63,18 @@ export async function listLicenses(pagination: PaginationParams, filters: Licens
 
   if (filters.search) {
     const searchNum = Number(filters.search);
-    where.OR = [
-      { software: { contains: filters.search, mode: 'insensitive' } },
-      { equipo: { modelo: { contains: filters.search, mode: 'insensitive' } } },
-      ...(Number.isInteger(searchNum) ? [{ equipo: { serie: searchNum } }] : []),
-    ];
+    and.push({
+      OR: [
+        { software: { contains: filters.search, mode: 'insensitive' } },
+        { equipo: { modelo: { contains: filters.search, mode: 'insensitive' } } },
+        ...(Number.isSafeInteger(searchNum) && searchNum > 0 && searchNum <= 2_147_483_647
+          ? [{ equipo: { serie: searchNum } }]
+          : []),
+      ],
+    });
   }
+
+  if (and.length > 0) where.AND = and;
 
   const [data, total] = await Promise.all([
     prisma.licencia.findMany({
@@ -70,13 +102,8 @@ export async function listLicenses(pagination: PaginationParams, filters: Licens
     estado: resolveLicenseStatus(lic.fechaExpiracion, lic.sinExpiracion),
   }));
 
-  // Filtrar por estado si se especifica
-  let filteredData = dataWithStatus;
-  if (filters.estado) {
-    filteredData = dataWithStatus.filter((lic) => lic.estado === filters.estado);
-  }
 
-  return paginatedResult(filteredData, total, pagination);
+  return paginatedResult(dataWithStatus, total, pagination);
 }
 
 export async function getLicensesSummary() {

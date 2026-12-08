@@ -18,7 +18,7 @@ export async function createHandler(req: Request, res: Response) {
 }
 
 export async function updateHandler(req: Request, res: Response) {
-  const data = await usersService.updateUser(Number(req.params.id), req.body);
+  const data = await usersService.updateUser(Number(req.params.id), req.body, req.user?.userId);
   res.json(data);
 }
 
