@@ -17,6 +17,7 @@ import serviceProvidersRoutes from './modules/service-providers/service-provider
 import usersRoutes from './modules/users/users.routes.js';
 import accessLogRoutes from './modules/access-log/access-log.routes.js';
 import suppliesRoutes from './modules/supplies/supplies.routes.js';
+import equipmentTypesRoutes from './modules/equipment-types/equipment-types.routes.js';
 import { APP_VERSION } from './config/version.js';
 
 const app = express();
@@ -61,6 +62,7 @@ app.use('/api/v1/service-providers', serviceProvidersRoutes);
 app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/access-log', accessLogRoutes);
 app.use('/api/v1/supplies', suppliesRoutes);
+app.use('/api/v1/equipment-types', equipmentTypesRoutes);
 
 app.use(errorHandler);
 

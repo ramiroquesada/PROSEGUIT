@@ -113,6 +113,22 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
+.heroModel {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  margin-bottom: var(--space-xs);
+  overflow-wrap: anywhere;
+
+  &[data-empty] {
+    color: rgba(255, 255, 255, 0.45);
+    font-style: italic;
+    font-weight: var(--font-weight-normal);
+    font-size: var(--font-size-base);
+  }
+}
+
 .heroTitle {
   color: #fff;
   font-size: var(--font-size-3xl);

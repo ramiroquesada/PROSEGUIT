@@ -15,6 +15,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/etiquetas':   'Etiquetas',
   '/licencias':   'Licencias',
   '/plantillas':  'Plantillas',
+  '/tipos-equipo': 'Tipos de equipo',
   '/usuarios':    'Usuarios',
   '/accesos':     'Accesos',
 };

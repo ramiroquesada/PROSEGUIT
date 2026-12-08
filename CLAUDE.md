@@ -65,6 +65,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `loans` | GET list, POST crear, POST return |
 | `licenses` | GET list/summary/detail, POST crear, PUT editar, DELETE (con estado derivado) |
 | `model-templates` | CRUD completo (admin only) |
+| `equipment-types` | CRUD de tipos de equipo (escritura admin only, no borra tipos en uso) |
 | `service-providers` | CRUD completo (admin only) |
 | `users` | CRUD + reset-password + change-password + revoke-sessions |
 | `access-log` | GET list (paginado + filtros), GET summary (admin only) |
@@ -91,6 +92,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `/historial` | HistoryPage | Historial global con filtros y badges |
 | `/etiquetas` | LabelsPage | Impresión de etiquetas numeradas en hojas A4 de 33 |
 | `/plantillas` | TemplatesPage | CRUD plantillas de modelos (admin) |
+| `/tipos-equipo` | EquipmentTypesPage | Tipos de equipo: crear, renombrar, eliminar si no están en uso (admin) |
 | `/usuarios` | UsersPage | CRUD usuarios (admin), último acceso, cerrar sesiones |
 | `/accesos` | AccessLogPage | Registro de accesos y seguridad (admin) |
 

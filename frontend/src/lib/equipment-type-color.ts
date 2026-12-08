@@ -63,13 +63,21 @@ const TYPE_COLOR_MAP: Record<string, string> = {
   Rack: 'slate',
 };
 
-/** Color de fallback para tipos no mapeados explícitamente */
-const FALLBACK_COLOR = 'slate';
+/** Paleta para tipos creados desde la app que no están en el mapeo */
+const FALLBACK_PALETTE = [
+  'sky', 'indigo', 'fuchsia', 'emerald', 'rose', 'orange',
+  'amber', 'violet', 'cyan', 'lime', 'coral', 'slate',
+];
 
 /**
  * Retorna el color key para un tipo de equipo dado su nombre.
- * Usa mapeo explícito para los 35 tipos conocidos; fallback a `slate` para nuevos.
+ * Usa mapeo explícito para los tipos conocidos; para los nuevos elige un color
+ * estable a partir del nombre, así no quedan todos en gris.
  */
 export function getTypeColor(typeName: string): string {
-  return TYPE_COLOR_MAP[typeName] ?? FALLBACK_COLOR;
+  const mapped = TYPE_COLOR_MAP[typeName];
+  if (mapped) return mapped;
+  let hash = 0;
+  for (const ch of typeName.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return FALLBACK_PALETTE[hash % FALLBACK_PALETTE.length];
 }

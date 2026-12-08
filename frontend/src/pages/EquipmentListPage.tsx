@@ -343,7 +343,7 @@ export default function EquipmentListPage() {
                       <td>
                         <TypeBadge label={eq.tipoEquipo.nombre} />
                       </td>
-                      <td>{eq.modelo || '—'}</td>
+                      <td>{eq.modelo?.trim() || eq.template?.nombre || '—'}</td>
                       <td>
                         <div className={styles.location}>
                           <span className={styles.locationCity}>{eq.oficina.seccion.ciudad.nombre}</span>

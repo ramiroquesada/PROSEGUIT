@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pencil } from 'lucide-react';
+import { Link } from 'react-router';
+import { Pencil, Shapes } from 'lucide-react';
 import TypeBadge from '../components/ui/TypeBadge';
 import { useEquipmentTypes, useTemplates, type Template } from '../hooks/useEquipment';
 import { api } from '../lib/api-client';
+import { useAuth } from '../lib/auth-context';
 import styles from './TemplatesPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -26,6 +28,8 @@ function recordToSpecs(record: Record<string, unknown> | null | undefined): { ke
 
 export default function TemplatesPage() {
   usePageTitle('Plantillas');
+  const { user } = useAuth();
+  const isAdmin = user?.rol === 'ADMIN';
   const qc = useQueryClient();
   const { data: tipos } = useEquipmentTypes();
   const [filterTipo, setFilterTipo] = useState<number | undefined>();
@@ -156,7 +160,11 @@ export default function TemplatesPage() {
             <option value="">Todos los tipos</option>
             {tipos?.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
           </select>
-          <button className={styles.addBtn} onClick={openCreate}>+ Nueva Plantilla</button>
+          <Link to="/tipos-equipo" className={styles.secondaryBtn}>
+            <Shapes size={15} />
+            Administrar tipos
+          </Link>
+          {isAdmin && <button className={styles.addBtn} onClick={openCreate}>+ Nueva Plantilla</button>}
         </div>
       </div>
 
@@ -165,7 +173,7 @@ export default function TemplatesPage() {
       ) : templates?.length === 0 ? (
         <div className={styles.empty}>
           <p>No hay plantillas cargadas.</p>
-          <button className={styles.addBtn} onClick={openCreate}>Crear primera plantilla</button>
+          {isAdmin && <button className={styles.addBtn} onClick={openCreate}>Crear primera plantilla</button>}
         </div>
       ) : (
         <div className={styles.grid}>
@@ -173,7 +181,7 @@ export default function TemplatesPage() {
             <div key={t.id} className={styles.card}>
               <div className={styles.cardHeader}>
                 <TypeBadge label={t.tipoEquipo.nombre} />
-                <div className={styles.cardActions}>
+                {isAdmin && <div className={styles.cardActions}>
                   <button
                     className={styles.editBtn}
                     onClick={() => openEdit(t)}
@@ -190,7 +198,7 @@ export default function TemplatesPage() {
                   >
                     ×
                   </button>
-                </div>
+                </div>}
               </div>
               <h3 className={styles.templateNombre}>{t.nombre}</h3>
               {t.marca && <p className={styles.templateMarca}>{t.marca}</p>}

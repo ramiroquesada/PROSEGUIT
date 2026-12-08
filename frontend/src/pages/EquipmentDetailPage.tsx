@@ -431,6 +431,8 @@ export default function EquipmentDetailPage() {
   );
 
   const cfg = action ? MODAL_CONFIG[action.type] : null;
+  // El modelo cargado a mano manda; si no hay, se usa el nombre de la plantilla
+  const modeloMostrado = equipo.modelo?.trim() || equipo.template?.nombre || '';
 
   return (
     <div className={styles.page}>
@@ -448,9 +450,13 @@ export default function EquipmentDetailPage() {
               <Monitor size={22} />
             </div>
             <div>
+              <div className={styles.heroModel} data-empty={!modeloMostrado || undefined}>
+                {modeloMostrado || 'Sin modelo cargado'}
+              </div>
               <div className={styles.heroTitle}>Serie {equipo.serie}</div>
               <div className={styles.heroSubtitle}>
-                <TypeBadge label={equipo.tipoEquipo.nombre} />{equipo.template ? ` · ${equipo.template.nombre}` : ''}
+                <TypeBadge label={equipo.tipoEquipo.nombre} />
+                {equipo.template && equipo.template.nombre !== modeloMostrado ? ` · Plantilla: ${equipo.template.nombre}` : ''}
               </div>
               <div className={styles.heroLocation}>
                 <div className={styles.heroLocationDot} />
@@ -536,7 +542,10 @@ export default function EquipmentDetailPage() {
           </div>
           <dl className={styles.details}>
             <div className={styles.detailRow}><dt>Tipo</dt><dd><TypeBadge label={equipo.tipoEquipo.nombre} /></dd></div>
-            {equipo.template && <div className={styles.detailRow}><dt>Modelo</dt><dd>{equipo.template.nombre}</dd></div>}
+            <div className={styles.detailRow}><dt>Modelo</dt><dd>{modeloMostrado || '—'}</dd></div>
+            {equipo.template && equipo.template.nombre !== modeloMostrado && (
+              <div className={styles.detailRow}><dt>Plantilla</dt><dd>{equipo.template.nombre}</dd></div>
+            )}
             <div className={styles.detailRow}>
               <dt>Ubicación actual</dt>
               <dd>{equipo.oficina.seccion.ciudad.nombre} › {equipo.oficina.seccion.nombre} › {equipo.oficina.nombre}</dd>

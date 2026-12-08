@@ -78,6 +78,12 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `PUT /model-templates/:id` — (admin)
 - `DELETE /model-templates/:id` — (admin)
 
+### Equipment Types (`/equipment-types`)
+- `GET /equipment-types` — lista con `_count.equipos` y `_count.templates`
+- `POST /equipment-types` — (admin) `{ nombre }`, 409 si el nombre ya existe (sin distinguir mayúsculas)
+- `PUT /equipment-types/:id` — (admin)
+- `DELETE /equipment-types/:id` — (admin) 400 si hay equipos o plantillas con ese tipo
+
 ### Service Providers (`/service-providers`)
 - `GET /service-providers`
 - `GET /service-providers/:id`

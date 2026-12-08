@@ -14,6 +14,7 @@ const LicensesPage = lazy(() => import('./pages/LicensesPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const LocationsPage = lazy(() => import('./pages/LocationsPage'));
 const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const EquipmentTypesPage = lazy(() => import('./pages/EquipmentTypesPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const BulkEquipmentPage = lazy(() => import('./pages/BulkEquipmentPage'));
 const LabelsPage = lazy(() => import('./pages/LabelsPage'));
@@ -75,6 +76,7 @@ export default function App() {
           <Route path="historial" element={<HistoryPage />} />
           <Route path="etiquetas" element={<LabelsPage />} />
           <Route path="plantillas" element={<TemplatesPage />} />
+          <Route path="tipos-equipo" element={<EquipmentTypesPage />} />
           <Route path="usuarios" element={<UsersPage />} />
           <Route path="accesos" element={<AccessLogPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
