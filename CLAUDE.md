@@ -29,9 +29,8 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ## Estado actual del proyecto (diciembre 2026 · v2.6.0)
 
-> En producción: v2.5.0, **desplegada en la oficina el 09/12/2026** (desde v2.4.0, commit `85cf7fb`; backup previo en `backups/20261209T102901Z-85cf7fb/` del servidor).
-> Tras el deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
-> v2.6.0 preparada y **pendiente de deploy** (pasos en `DEPLOY_PENDIENTE.md`): cierre diario de sesiones a las 00:00 e índice único de préstamos activos.
+> En producción: v2.6.0, **desplegada en la oficina el 09/12/2026** (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
+> v2.5.0 se desplegó el mismo día (commit `85cf7fb`, backup `backups/20261209T102901Z-85cf7fb/`). Tras ese deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
 
 ### ✅ Completado (diciembre 9) — v2.6.0
 
@@ -523,7 +522,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.6.0 (verificar el índice de préstamos). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
