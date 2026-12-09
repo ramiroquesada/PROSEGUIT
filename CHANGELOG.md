@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [Sin publicar]
+
+### Cambiado
+
+- La base no admite dos préstamos activos para un mismo equipo (índice único parcial, migración `20261209000000_prestamo_activo_unico`). Se aplica sola al arrancar el backend; los duplicados heredados de v1 ya se cerraron en producción con `reparar-datos`.
+
 ## [2.5.0] - 2026-12-08
 
 ### Agregado
@@ -40,7 +46,7 @@ Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proy
 ### Notas de actualización
 
 - Tres migraciones aditivas (columnas nuevas, todas opcionales): `20261208000000_ticket_y_reserva`, `20261208000100_prestamo_devolucion_prevista` y `20261208000200_insumo_stock_minimo`. Se aplican solas al arrancar el backend.
-- Después del deploy, seguir `DEPLOY_PENDIENTE.md`: vista previa de `reparar-datos`, aplicarlo, y programar `backup.sh` en cron.
+- Después del deploy se corrió `reparar-datos` y se programó `backup.sh` en cron (desplegada el 09/12/2026).
 
 ## [2.4.0] - 2026-11-17
 

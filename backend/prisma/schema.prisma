@@ -292,6 +292,8 @@ model Prestamo {
 
   @@index([equipoId])
   @@index([activo])
+  // Además hay un índice único parcial (equipo_id) WHERE activo: un solo préstamo activo por equipo.
+  // Prisma no puede declararlo; está en la migración 20261209000000_prestamo_activo_unico.
   @@map("prestamo")
 }
 

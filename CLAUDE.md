@@ -29,8 +29,9 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ## Estado actual del proyecto (diciembre 2026 · v2.5.0)
 
-> En producción: v2.4.0, **desplegada en la oficina el 18/11/2026** (desde v2.3.0, commit `a05e4c0`; backup previo en `backups/20261118T105721Z-a05e4c0/` del servidor).
-> v2.5.0 preparada y **pendiente de deploy**: pasos en `DEPLOY_PENDIENTE.md`.
+> En producción: v2.5.0, **desplegada en la oficina el 09/12/2026** (desde v2.4.0, commit `85cf7fb`; backup previo en `backups/20261209T102901Z-85cf7fb/` del servidor).
+> Tras el deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
+> Sin publicar: índice único de préstamos activos (`20261209000000_prestamo_activo_unico`), se aplica solo en el próximo deploy.
 
 ### ✅ Completado (diciembre 8) — v2.5.0, auditoría en cuatro rondas
 
@@ -299,7 +300,8 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261208000000_ticket_y_reserva` — `historial.ticket` (con índice) y reserva en `equipo` (`reservado_para_id`, `reservado_nota`, `reservado_desde`)
   - `20261208000100_prestamo_devolucion_prevista` — `prestamo.fecha_devolucion_prevista`
   - `20261208000200_insumo_stock_minimo` — `insumo.stock_minimo`
-- Pendiente: índice único parcial de préstamos activos por equipo — recién después de correr `reparar-datos --apply --prestamos` en producción
+- Sin publicar:
+  - `20261209000000_prestamo_activo_unico` — índice único parcial `prestamo(equipo_id) WHERE activo`: un solo préstamo activo por equipo. Prisma no puede declararlo, así que vive sólo en la migración (no está en `schema.prisma`). Requería cerrar antes los duplicados de v1 con `reparar-datos --apply --prestamos`, que se corrió en producción el 09/12/2026
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
 
 ---
@@ -323,7 +325,7 @@ PROSEGIT/
 │   │   └── migrations/20260322153214_init/  # Migración inicial (schema base)
 │   │   └── migrations/20260328173932_add_estado_nuevo/  # Agrega NUEVO al enum estado_equipo
 │   │   └── migrations/20260328200000_add_asignacion_accion/  # Agrega ASIGNACION al enum accion_tipo
-│   │   └── migrations/…                # 27 en total (ver "Migración DB")
+│   │   └── migrations/…                # 28 en total (ver "Migración DB")
 │   ├── prisma.config.ts               # Config Prisma 7 con adapter pg
 │   └── src/
 │       ├── index.ts                   # Punto de entrada Express
@@ -516,7 +518,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.5.0 (reparar-datos y backups diarios). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
