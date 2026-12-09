@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import ExportButton from '../components/ui/ExportButton';
+import { toQuery } from '../lib/query-string';
 import { useRowLink } from '../hooks/useRowLink';
 import { Link, useSearchParams } from 'react-router';
 import { useHistory } from '../hooks/useHistory';
@@ -80,6 +82,10 @@ export default function HistoryPage() {
             </p>
           )}
         </div>
+        <ExportButton
+          fileName="historial.csv"
+          endpoint={`/history/export${toQuery({ accion: filters.accion, search: filters.search, desde: filters.desde, hasta: filters.hasta })}`}
+        />
       </div>
 
       {/* ── Filtros ─────────────────────────────────────────────────── */}

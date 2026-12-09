@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { useTheme } from '../../lib/theme-context';
+import { useDashboardAlerts } from '../../hooks/useDashboard';
 import styles from './Sidebar.module.css';
 
 const navItems = [
@@ -45,6 +46,7 @@ interface SidebarProps {
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { user, logout } = useAuth();
+  const { data: alertas } = useDashboardAlerts();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -76,6 +78,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         <nav className={styles.nav}>
           {navItems.filter((item) => !item.adminOnly || user?.rol === 'ADMIN').map((item) => {
+            const badge = item.to === '/' && alertas ? alertas.total : 0;
             const Icon = item.icon;
             return (
               <NavLink
@@ -91,6 +94,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <Icon size={18} strokeWidth={1.75} />
                 </span>
                 {user?.rol !== 'ADMIN' && 'techLabel' in item && item.techLabel ? item.techLabel : item.label}
+                {badge > 0 && (
+                  <span className={styles.navBadge} title={`${badge} alerta${badge === 1 ? '' : 's'}`}>
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                )}
               </NavLink>
             );
           })}

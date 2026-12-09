@@ -77,6 +77,8 @@ const returnFromServiceSchema = sendToSupportSchema.extend({
 
 // Routes
 router.get('/', controller.listHandler);
+router.get('/export', controller.exportHandler);
+router.get('/stock/export', controller.exportStockHandler);
 router.get('/types', controller.typesHandler);
 router.get('/next-serie', controller.nextSerieHandler);
 router.get('/stock', controller.stockHandler);

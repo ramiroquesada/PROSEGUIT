@@ -13,6 +13,8 @@ export const createSupplySchema = z.object({
   categoriaId: z.number().int().positive('La categoría es obligatoria'),
   unidad: texto(30).min(1).optional(),
   observacion: z.string().optional(),
+  /** Avisa en el dashboard cuando el stock llega a este número (vacío = sin aviso). */
+  stockMinimo: z.number().int().min(0).nullable().optional(),
   /** Si se indica, se registra como primer INGRESO. */
   ingresoInicial: z.number().int().min(0).optional(),
 });
@@ -22,6 +24,7 @@ export const updateSupplySchema = z.object({
   categoriaId: z.number().int().positive().optional(),
   unidad: texto(30).min(1).optional(),
   observacion: z.string().nullable().optional(),
+  stockMinimo: z.number().int().min(0).nullable().optional(),
   activo: z.boolean().optional(),
 });
 

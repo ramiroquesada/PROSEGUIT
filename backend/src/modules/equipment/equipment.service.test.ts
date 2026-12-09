@@ -26,6 +26,7 @@ vi.mock('../../utils/prisma.js', () => ({
       create: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
     historial: {
       create: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock('../../utils/prisma.js', () => ({
   },
 }));
 
-import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
+import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, MAX_FOTOS_POR_EQUIPO, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
@@ -52,7 +53,7 @@ const mockPrisma = prisma as unknown as {
   oficina: { findUnique: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
   servicioExterno: { findUnique: ReturnType<typeof vi.fn> };
   envioServicio: { create: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
-  equipoImagen: { create: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+  equipoImagen: { create: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; count: ReturnType<typeof vi.fn> };
   historial: { create: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
   modeloTemplate: { findUnique: ReturnType<typeof vi.fn> };
 };
@@ -693,7 +694,15 @@ describe('createEquipment — campos de ciclo de vida', () => {
 // ─── saveEquipmentImage ──────────────────────────────────────────────────────
 
 describe('saveEquipmentImage', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); mockPrisma.equipoImagen.count.mockResolvedValue(0); });
+
+  it('rechaza la foto si el equipo ya llegó al límite', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 1, oficinaId: 5 });
+    mockPrisma.equipoImagen.count.mockResolvedValue(MAX_FOTOS_POR_EQUIPO);
+
+    await expect(saveEquipmentImage(1, '/tmp/no-existe.jpg', 99)).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockPrisma.equipoImagen.create).not.toHaveBeenCalled();
+  });
 
   it('crea la imagen y registra FOTO_AGREGADA en historial', async () => {
     mockPrisma.equipo.findUnique.mockResolvedValue({ id: 1, oficinaId: 5 });

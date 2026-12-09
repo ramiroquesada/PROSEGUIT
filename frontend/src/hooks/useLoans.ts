@@ -7,6 +7,7 @@ interface Prestamo {
   activo: boolean;
   fechaPrestamo: string;
   fechaDevolucion: string | null;
+  fechaDevolucionPrevista: string | null;
   motivo: string | null;
   equipo: {
     id: number;
@@ -27,6 +28,32 @@ interface LoanFilters {
   activo?: boolean;
   equipoId?: number;
   search?: string;
+  vencidos?: boolean;
+}
+
+/** Activo y con la fecha prevista ya pasada (la fecha es sólo día, en UTC). */
+export function isLoanOverdue(p: Pick<Prestamo, 'activo' | 'fechaDevolucionPrevista'>) {
+  if (!p.activo || !p.fechaDevolucionPrevista) return false;
+  const hoy = new Date().toLocaleDateString('sv-SE');
+  return p.fechaDevolucionPrevista.slice(0, 10) < hoy;
+}
+
+export interface FuncionarioInfo {
+  ficha: number;
+  nombre: string;
+  oficina: { id: number; nombre: string } | null;
+  nombreProvisorio: boolean;
+}
+
+/** Busca un funcionario por ficha (error 404 = no existe). */
+export function useFuncionario(ficha: number) {
+  return useQuery({
+    queryKey: ['loans', 'funcionario', ficha],
+    queryFn: () => api.get<FuncionarioInfo>(`/loans/funcionarios/${ficha}`),
+    enabled: ficha > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
 }
 
 export function useLoans(filters: LoanFilters = {}) {
@@ -36,6 +63,7 @@ export function useLoans(filters: LoanFilters = {}) {
   if (filters.activo !== undefined) params.set('activo', String(filters.activo));
   if (filters.equipoId) params.set('equipoId', String(filters.equipoId));
   if (filters.search) params.set('search', filters.search);
+  if (filters.vencidos) params.set('vencidos', 'true');
 
   return useQuery({
     queryKey: ['loans', filters],
@@ -54,6 +82,8 @@ export function useCreateLoan() {
       equipoId: number;
       oficinaDestinoId: number;
       solicitanteFicha: number;
+      solicitanteNombre?: string;
+      fechaDevolucionPrevista?: string;
       motivo?: string;
     }) => api.post<Prestamo>('/loans', data),
     onSuccess: () => {

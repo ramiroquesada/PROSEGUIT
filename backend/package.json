@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "migrate:v1": "prisma generate && tsx prisma/migrate-v1.ts",
     "audit:data": "tsx src/scripts/audit-data.ts",
     "repair:data": "tsx src/scripts/reparar-datos.ts",
+    "clean:photos": "tsx src/scripts/limpiar-fotos.ts",
     "test": "vitest run --exclude 'src/__tests__/**'",
     "test:watch": "vitest --exclude 'src/__tests__/**'",
     "test:integration": "tsx scripts/run-integration-tests.ts",

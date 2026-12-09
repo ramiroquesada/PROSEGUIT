@@ -169,7 +169,20 @@
     box-shadow: 0 0 8px rgb(var(--color-primary-rgb) / 0.6);
   }
 
-  & .navIcon {
+  & .navBadge {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-warning);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.navIcon {
     background: rgb(var(--color-primary-rgb) / 0.25);
   }
 

@@ -1,9 +1,62 @@
 import type { Request, Response } from 'express';
 import * as equipmentService from './equipment.service.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { sendCsv, EXPORT_LIMIT, formatFechaUy, formatDiaUtc } from '../../utils/csv.js';
+import { estadoReal, CONDICION_LABEL, ETAPA_LABEL } from '../../utils/export-labels.js';
 
 export async function listHandler(req: Request, res: Response) {
-  const pagination = parsePagination(req.query);
+  const result = await equipmentService.listEquipment(parsePagination(req.query), equipmentFilters(req));
+  res.json(result);
+}
+
+/** Mismo listado y filtros que la pantalla Equipos, completo y en CSV. */
+export async function exportHandler(req: Request, res: Response) {
+  const { data } = await equipmentService.listEquipment({ page: 1, limit: EXPORT_LIMIT }, equipmentFilters(req));
+  type Fila = (typeof data)[number];
+  const dia = (d: Date | null) => (d ? formatDiaUtc(d) : '');
+  sendCsv<Fila>(res, 'equipos', data, [
+    { header: 'Serie', value: (r) => r.serie },
+    { header: 'Tipo', value: (r) => r.tipoEquipo.nombre },
+    { header: 'Modelo', value: (r) => r.modelo || r.template?.nombre },
+    { header: 'Estado', value: (r) => estadoReal(r.estado, r.oficina.tipo) },
+    { header: 'Condición', value: (r) => (r.condicion ? CONDICION_LABEL[r.condicion] : '') },
+    { header: 'Ciudad', value: (r) => r.oficina.seccion.ciudad.nombre },
+    { header: 'Sección', value: (r) => r.oficina.seccion.nombre },
+    { header: 'Ubicación actual', value: (r) => r.oficina.nombre },
+    { header: 'Oficina asignada', value: (r) => r.oficinaAsignada.nombre },
+    { header: 'Matrícula', value: (r) => r.matricula },
+    { header: 'Nº inventario', value: (r) => r.nroInventario },
+    { header: 'IP', value: (r) => r.ip },
+    { header: 'MAC', value: (r) => r.mac },
+    { header: 'Asignado a', value: (r) => r.asignadoA },
+    { header: 'Proveedor', value: (r) => r.proveedor },
+    { header: 'Fecha de compra', value: (r) => dia(r.fechaAdquisicion) },
+    { header: 'Garantía hasta', value: (r) => dia(r.garantiaHasta) },
+    { header: 'Fin de vida', value: (r) => dia(r.fechaFinVida) },
+    { header: 'Observación', value: (r) => r.observacion },
+  ]);
+}
+
+export async function exportStockHandler(_req: Request, res: Response) {
+  const data = await equipmentService.listStock();
+  type Fila = (typeof data)[number];
+  const dias = (d: Date | null) => (d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000)) : '');
+  sendCsv<Fila>(res, 'stock', data, [
+    { header: 'Serie', value: (r) => r.serie },
+    { header: 'Tipo', value: (r) => r.tipoEquipo.nombre },
+    { header: 'Modelo', value: (r) => r.modelo || r.template?.nombre },
+    { header: 'Origen', value: (r) => (r.estado === 'NUEVO' ? 'Nuevo' : 'Usado') },
+    { header: 'Condición', value: (r) => (r.condicion ? CONDICION_LABEL[r.condicion] : '') },
+    { header: 'Etapa', value: (r) => ETAPA_LABEL[r.stockEtapa ?? 'LISTO'] },
+    { header: 'En stock desde', value: (r) => (r.stockDesde ? formatFechaUy(r.stockDesde, false) : '') },
+    { header: 'Días en stock', value: (r) => dias(r.stockDesde) },
+    { header: 'Garantía hasta', value: (r) => (r.garantiaHasta ? formatDiaUtc(r.garantiaHasta) : '') },
+    { header: 'Reservado para', value: (r) => r.reservadoPara?.nombre },
+    { header: 'Nota de la reserva', value: (r) => r.reservadoNota },
+  ]);
+}
+
+function equipmentFilters(req: Request) {
   const sortByRaw = req.query.sortBy as string | undefined;
   const sortBy: 'serie' | 'modelo' | 'tipo' | undefined =
     (sortByRaw === 'serie' || sortByRaw === 'modelo' || sortByRaw === 'tipo') ? sortByRaw : undefined;
@@ -11,7 +64,7 @@ export async function listHandler(req: Request, res: Response) {
   const sortDir: 'asc' | 'desc' | undefined =
     (sortDirRaw === 'asc' || sortDirRaw === 'desc') ? sortDirRaw : undefined;
 
-  const filters = {
+  return {
     tipoEquipoId: req.query.tipoEquipoId ? Number(req.query.tipoEquipoId) : undefined,
     estado: req.query.estado as string | undefined,
     oficinaId: req.query.oficinaId ? Number(req.query.oficinaId) : undefined,
@@ -21,9 +74,6 @@ export async function listHandler(req: Request, res: Response) {
     sortBy,
     sortDir,
   };
-
-  const result = await equipmentService.listEquipment(pagination, filters);
-  res.json(result);
 }
 
 export async function getByIdHandler(req: Request, res: Response) {

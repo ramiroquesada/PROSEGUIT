@@ -1,17 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useConfirm, useToast, errorMessage } from '../lib/feedback';
-import { useParams, useNavigate } from 'react-router';
+import { Link, useParams, useNavigate } from 'react-router';
 import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useStockReservation } from '../hooks/useEquipment';
 import type { Condicion } from '../lib/equipment-status';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, daysSince, getWarrantyStatus, getWarrantyDaysLeft } from '../lib/equipment-status';
 import { useEquipmentHistory } from '../hooks/useHistory';
 import { useLocationTree } from '../hooks/useLocations';
-import { useServiceProviders } from '../hooks/useLoans';
+import { useServiceProviders, useLoans, isLoanOverdue } from '../hooks/useLoans';
 import { useEquipmentLicenses, useCreateLicense, useDeleteLicense } from '../hooks/useLicenses';
 import { LICENSE_STATUS_LABEL, LICENSE_STATUS_COLOR } from '../lib/license-status';
 import { ACCION_LABEL, ACCION_COLOR } from '../lib/action-types';
-import { ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket } from 'lucide-react';
+import { HandHelping, Undo2, ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket, Printer } from 'lucide-react';
 import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -236,6 +236,7 @@ export default function EquipmentDetailPage() {
 
   const { data: equipo, isLoading } = useEquipmentDetail(equipoId);
   const { data: historial, isLoading: loadingHistory } = useEquipmentHistory(equipoId);
+  const { data: prestamoActivoData } = useLoans({ equipoId, activo: true, limit: 1 });
   usePageTitle(equipo ? `Equipo #${equipo.serie}` : 'Equipo');
   const { data: locations } = useLocationTree();
   const { data: servicios } = useServiceProviders();
@@ -480,6 +481,10 @@ export default function EquipmentDetailPage() {
     ? [...historial].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())[0]
     : null;
   const totalPrestamos = historial?.filter(h => h.accion === 'PRESTAMO').length ?? 0;
+  const prestamoActivo = prestamoActivoData?.data[0];
+  // Se presta lo que está en una oficina o en Stock (el backend valida lo mismo)
+  const puedePrestar = !!equipo && equipo.estado !== 'PRESTADO' && equipo.estado !== 'EN_SERVICIO_EXTERNO'
+    && ['OFICINA', 'SOPORTE', 'STOCK'].includes(equipo.oficina.tipo);
   const prestamosActivos = totalPrestamos - (historial?.filter(h => h.accion === 'DEVOLUCION').length ?? 0);
 
   if (isLoading) return <div className={styles.loading}>Cargando equipo...</div>;
@@ -528,13 +533,17 @@ export default function EquipmentDetailPage() {
             <span className={styles.heroBadge} data-color={STATUS_COLOR[estadoReal] || 'neutral'}>
               {STATUS_LABEL[estadoReal] || estadoReal}
             </span>
+            <Link to={`/equipos/${id}/hoja`} className={styles.sheetBtn} title="Hoja de entrega imprimible">
+              <Printer size={14} />
+              Hoja de entrega
+            </Link>
             <button className={styles.editBtn} onClick={() => navigate(`/equipos/${id}/editar`)}>
               <Pencil size={14} />
               Editar
             </button>
           </div>
         </div>
-        {accionesDisponibles.length > 0 && (
+        {(accionesDisponibles.length > 0 || puedePrestar || prestamoActivo) && (
           <div className={styles.heroActions}>
             <span className={styles.heroActionsLabel}>Acciones principales</span>
             <div className={styles.heroActionsList}>
@@ -553,6 +562,23 @@ export default function EquipmentDetailPage() {
                   </button>
                 );
               })}
+              {puedePrestar && (
+                <Link to={`/prestamos?prestar=${equipo.serie}`} className={styles.heroActionBtn} data-variant="secondary">
+                  <HandHelping size={17} />
+                  <span>Prestar</span>
+                  <small>Préstamo a un funcionario</small>
+                </Link>
+              )}
+              {prestamoActivo && (
+                <Link to={`/prestamos?devolver=${prestamoActivo.id}&q=${equipo.serie}`} className={styles.heroActionBtn} data-variant="primary">
+                  <Undo2 size={17} />
+                  <span>Registrar devolución</span>
+                  <small>
+                    {prestamoActivo.solicitante?.nombre ?? 'Prestado'}
+                    {isLoanOverdue(prestamoActivo) ? ' · vencido' : ''}
+                  </small>
+                </Link>
+              )}
             </div>
           </div>
         )}

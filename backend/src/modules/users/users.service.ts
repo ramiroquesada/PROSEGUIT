@@ -148,21 +148,32 @@ export async function resetPassword(id: number, actorId?: number, ctx?: AccessCo
   return { tempPassword };
 }
 
+/**
+ * Cambia la contraseña propia. Cierra las demás sesiones del usuario (otros navegadores
+ * o equipos); si viene `refreshToken`, esa sesión —la que hace el cambio— se mantiene.
+ */
 export async function changePassword(userId: number, data: {
   currentPassword: string;
   newPassword: string;
+  refreshToken?: string;
 }, ctx?: AccessContext) {
   const user = await prisma.usuario.findUnique({ where: { id: userId } });
   if (!user) throw new AppError(404, 'Usuario no encontrado');
 
   const valid = await bcrypt.compare(data.currentPassword, user.passwordHash);
   if (!valid) throw new AppError(401, 'Contraseña actual incorrecta');
+  if (data.newPassword === data.currentPassword) {
+    throw new AppError(400, 'La contraseña nueva tiene que ser distinta de la actual');
+  }
 
   const passwordHash = await bcrypt.hash(data.newPassword, 12);
 
   await prisma.usuario.update({
     where: { id: userId },
     data: { passwordHash, forcePasswordChange: false },
+  });
+  await prisma.refreshToken.deleteMany({
+    where: { usuarioId: userId, ...(data.refreshToken ? { token: { not: data.refreshToken } } : {}) },
   });
   await recordAccess({ evento: 'CAMBIO_PASSWORD', ficha: user.ficha, usuarioId: userId }, ctx);
 }

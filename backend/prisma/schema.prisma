@@ -280,6 +280,8 @@ model Prestamo {
   tecnico          Usuario      @relation("PrestamoTecnico", fields: [tecnicoId], references: [id])
   fechaPrestamo    DateTime     @default(now()) @map("fecha_prestamo")
   fechaDevolucion  DateTime?    @map("fecha_devolucion")
+  /// Fecha en que se espera que vuelva (opcional). Pasada esa fecha el préstamo figura vencido.
+  fechaDevolucionPrevista DateTime? @map("fecha_devolucion_prevista") @db.Date
   devueltoPorFicha Int?         @map("devuelto_por_ficha")
   devueltoPor      Funcionario? @relation("PrestamoDevuelto", fields: [devueltoPorFicha], references: [ficha])
   recibidoPorId    Int?         @map("recibido_por_id")
@@ -487,6 +489,8 @@ model Insumo {
   unidad      String             @default("unidad") @db.VarChar(30)
   /// Cantidad actual. Sólo cambia a través de MovimientoInsumo.
   stock       Int                @default(0)
+  /// Si el stock llega a este número o baja de él, aparece en las alertas.
+  stockMinimo Int?               @map("stock_minimo")
   activo      Boolean            @default(true)
   observacion String?            @db.Text
   movimientos MovimientoInsumo[]

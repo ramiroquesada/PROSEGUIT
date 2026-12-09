@@ -29,6 +29,7 @@ const mockPrisma = prisma as unknown as {
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
+  refreshToken: { deleteMany: ReturnType<typeof vi.fn> };
 };
 const mockBcrypt = bcrypt as unknown as { compare: ReturnType<typeof vi.fn>; hash: ReturnType<typeof vi.fn> };
 
@@ -159,6 +160,27 @@ describe('changePassword', () => {
         data: expect.objectContaining({ forcePasswordChange: false }),
       }),
     );
+  });
+
+  it('rechaza una contraseña nueva igual a la actual', async () => {
+    mockPrisma.usuario.findUnique.mockResolvedValue(existingUser);
+    mockBcrypt.compare.mockResolvedValue(true);
+
+    await expect(changePassword(1, { currentPassword: 'misma-123', newPassword: 'misma-123' }))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect(mockPrisma.usuario.update).not.toHaveBeenCalled();
+  });
+
+  it('cierra las otras sesiones y conserva la que hizo el cambio', async () => {
+    mockPrisma.usuario.findUnique.mockResolvedValue(existingUser);
+    mockBcrypt.compare.mockResolvedValue(true);
+    mockPrisma.usuario.update.mockResolvedValue({});
+
+    await changePassword(1, { currentPassword: 'old-pass', newPassword: 'new-pass-123', refreshToken: 'rt-actual' });
+
+    expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({
+      where: { usuarioId: 1, token: { not: 'rt-actual' } },
+    });
   });
 
   it('lanza 401 si la contraseña actual es incorrecta', async () => {

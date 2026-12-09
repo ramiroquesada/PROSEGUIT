@@ -89,3 +89,24 @@ export function useEquipmentByType() {
     staleTime: 60_000,
   });
 }
+
+interface AlertGroup<T> { total: number; items: T[] }
+
+export interface DashboardAlerts {
+  diasAviso: number;
+  total: number;
+  prestamosVencidos: AlertGroup<{ id: number; equipoId: number; serie: number; funcionario: string | null; diasVencido: number }>;
+  insumosBajoMinimo: AlertGroup<{ id: number; nombre: string; stock: number; stockMinimo: number | null; unidad: string }>;
+  licencias: AlertGroup<{ id: number; software: string; equipoId: number | null; serie: number | null; dias: number }>;
+  garantias: AlertGroup<{ id: number; serie: number; modelo: string | null; tipo: string; dias: number }>;
+  finVida: AlertGroup<{ id: number; serie: number; modelo: string | null; tipo: string; dias: number }>;
+}
+
+/** Alertas del dashboard (también alimenta el contador del menú). */
+export function useDashboardAlerts() {
+  return useQuery({
+    queryKey: ['dashboard', 'alerts'],
+    queryFn: () => api.get<DashboardAlerts>('/dashboard/alerts'),
+    staleTime: 60_000,
+  });
+}

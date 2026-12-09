@@ -2,6 +2,46 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.5.0] - 2026-12-08
+
+### Agregado
+
+- **Tipos de equipo** administrables (`/tipos-equipo`, solo admin): crear, renombrar y borrar los que no están en uso. El modelo del equipo se ve arriba de todo en la ficha.
+- **Búsqueda global** con Ctrl+K o "/": equipos, oficinas, insumos y páginas. El selector de oficina también busca por nombre.
+- **Alertas** en el dashboard, con contador en el menú: préstamos vencidos, insumos en su stock mínimo, licencias y garantías que vencen en 30 días y equipos con fin de vida útil.
+- **Stock mínimo** por insumo (opcional), resaltado en la lista y en la ficha del insumo.
+- **Préstamos**: fecha de devolución prevista y filtro "Vencidos", nombre del funcionario al prestar (se busca por ficha), botones Prestar y Registrar devolución en la ficha del equipo, y filtros en la URL.
+- **Exportar a CSV** (abre en Excel) desde Equipos, Stock, Historial, Préstamos e Insumos, con los filtros aplicados.
+- **Hoja de entrega** imprimible desde la ficha del equipo (`/equipos/:id/hoja`), con datos del equipo y espacio para las firmas.
+- **Reserva** de un equipo en Stock para una oficina, y número de **ticket** opcional en las acciones de equipo (también se busca en el historial).
+- Dashboard: tarjetas En Stock (con los "a revisar") y Servicio externo.
+- Filas de las tablas como links (Ctrl+clic o botón del medio abre otra pestaña). Diálogos y avisos propios en lugar de los del navegador.
+- Script `backup.sh` para backups diarios de la base y las fotos, con rotación (ver `docs/VERSIONADO_Y_DEPLOY.md`).
+- Script `limpiar-fotos`: borra las fotos eliminadas hace más de 30 días y los archivos huérfanos. Límite de 20 fotos activas por equipo.
+- Script `reparar-datos`: cierra préstamos activos duplicados y corrige textos con doble codificación heredados de v1.
+
+### Cambiado
+
+- Los técnicos no ven las páginas ni los controles de administración (plantillas, tipos, accesos, crear o borrar ubicaciones). "Usuarios" pasa a llamarse "Mi usuario" para ellos.
+- Al editar un equipo, los campos vaciados se guardan vacíos y el historial muestra cada cambio (antes → después).
+- Cambiar la contraseña cierra las demás sesiones del usuario, y la nueva no puede ser igual a la actual.
+
+### Corregido
+
+- Las fotos `.jpg` daban 404 detrás de nginx.
+- Subida de fotos más segura: la extensión sale del contenido real del archivo, y `/uploads` se sirve sin permitir ejecutar HTML.
+- Acciones simultáneas sobre un mismo equipo ya no se pisan (bloqueo por equipo).
+- Licencias: el filtro de estado paginaba mal y el total no era real.
+- Los filtros por fecha usan la hora de Uruguay.
+- Errores de la base que respondían 500 ahora devuelven un mensaje claro (400, 404 o 409).
+- Un usuario desactivado pierde sus sesiones al instante. Nadie puede desactivarse a sí mismo ni dejar el sistema sin administradores.
+- "Ver todos" en Ubicaciones no filtraba el listado de equipos.
+
+### Notas de actualización
+
+- Tres migraciones aditivas (columnas nuevas, todas opcionales): `20261208000000_ticket_y_reserva`, `20261208000100_prestamo_devolucion_prevista` y `20261208000200_insumo_stock_minimo`. Se aplican solas al arrancar el backend.
+- Después del deploy, seguir `DEPLOY_PENDIENTE.md`: vista previa de `reparar-datos`, aplicarlo, y programar `backup.sh` en cron.
+
 ## [2.4.0] - 2026-11-17
 
 ### Agregado

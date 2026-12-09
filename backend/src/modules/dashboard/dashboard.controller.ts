@@ -1,5 +1,10 @@
 import type { Request, Response } from 'express';
 import * as dashboardService from './dashboard.service.js';
+import { getAlerts } from './alerts.service.js';
+
+export async function alertsHandler(_req: Request, res: Response) {
+  res.json(await getAlerts());
+}
 
 export async function statsHandler(_req: Request, res: Response) {
   const stats = await dashboardService.getStats();

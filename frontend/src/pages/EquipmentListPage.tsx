@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import ExportButton from '../components/ui/ExportButton';
+import { toQuery } from '../lib/query-string';
 import { useRowLink } from '../hooks/useRowLink';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Search, Plus, Package, X, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react';
@@ -230,6 +232,10 @@ export default function EquipmentListPage() {
             )}
           </div>
           <div className={styles.addButtons}>
+            <ExportButton
+              fileName="equipos.csv"
+              endpoint={`/equipment/export${toQuery({ search, estado, tipoEquipoId, ciudadId, seccionId, oficinaId, sortBy: sortCol, sortDir })}`}
+            />
             <button className={styles.addBtn} onClick={() => navigate('/equipos/nuevo')}>
               <Plus size={16} />
               Nuevo Equipo

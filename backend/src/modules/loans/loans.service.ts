@@ -7,6 +7,28 @@ interface LoanFilters {
   activo?: boolean;
   equipoId?: number;
   search?: string;
+  /** Sólo activos con fecha prevista ya pasada. */
+  vencidos?: boolean;
+}
+
+/** Nombre provisorio que se pone cuando no se conoce al funcionario. */
+const nombreProvisorio = (ficha: number) => `Funcionario ${ficha}`;
+
+/** Hoy a las 00:00 (fecha sin hora, para comparar con fechaDevolucionPrevista). */
+function hoy() {
+  const d = new Date();
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+
+/** Datos de un funcionario por ficha, para autocompletar el préstamo (404 si no existe). */
+export async function getFuncionario(ficha: number) {
+  if (!Number.isInteger(ficha) || ficha <= 0) throw new AppError(400, 'Ficha inválida');
+  const f = await prisma.funcionario.findUnique({
+    where: { ficha },
+    select: { ficha: true, nombre: true, oficina: { select: { id: true, nombre: true } } },
+  });
+  if (!f) throw new AppError(404, 'No hay un funcionario con esa ficha');
+  return { ...f, nombreProvisorio: f.nombre === nombreProvisorio(ficha) };
 }
 
 export async function listLoans(pagination: PaginationParams, filters: LoanFilters) {
@@ -14,6 +36,10 @@ export async function listLoans(pagination: PaginationParams, filters: LoanFilte
 
   if (filters.activo !== undefined) where.activo = filters.activo;
   if (filters.equipoId) where.equipoId = filters.equipoId;
+  if (filters.vencidos) {
+    where.activo = true;
+    where.fechaDevolucionPrevista = { lt: hoy() };
+  }
 
   if (filters.search) {
     const searchNum = Number(filters.search);
@@ -54,8 +80,13 @@ export async function createLoan(data: {
   equipoId: number;
   oficinaDestinoId: number;
   solicitanteFicha: number;
+  solicitanteNombre?: string;
+  fechaDevolucionPrevista?: string;
   motivo?: string;
 }, tecnicoId: number) {
+  if (data.fechaDevolucionPrevista && new Date(data.fechaDevolucionPrevista) < hoy()) {
+    throw new AppError(400, 'La fecha prevista de devolución no puede ser anterior a hoy');
+  }
   return prisma.$transaction(async (tx) => {
     // Serializa todos los préstamos del mismo equipo, incluso antes de poder
     // aplicar la restricción única sobre los datos heredados.
@@ -96,11 +127,16 @@ export async function createLoan(data: {
       throw new AppError(400, 'El equipo ya está prestado');
     }
 
-    await tx.funcionario.upsert({
-      where: { ficha: data.solicitanteFicha },
-      update: {},
-      create: { ficha: data.solicitanteFicha, nombre: `Funcionario ${data.solicitanteFicha}` },
-    });
+    // Si se cargó el nombre, crea la ficha con él o reemplaza el nombre provisorio.
+    const nombre = data.solicitanteNombre?.trim();
+    const existente = await tx.funcionario.findUnique({ where: { ficha: data.solicitanteFicha } });
+    if (!existente) {
+      await tx.funcionario.create({
+        data: { ficha: data.solicitanteFicha, nombre: nombre || nombreProvisorio(data.solicitanteFicha) },
+      });
+    } else if (nombre && existente.nombre === nombreProvisorio(data.solicitanteFicha)) {
+      await tx.funcionario.update({ where: { ficha: data.solicitanteFicha }, data: { nombre } });
+    }
 
     const prestamo = await tx.prestamo.create({
       data: {
@@ -109,6 +145,7 @@ export async function createLoan(data: {
         solicitanteFicha: data.solicitanteFicha,
         tecnicoId,
         motivo: data.motivo,
+        fechaDevolucionPrevista: data.fechaDevolucionPrevista ? new Date(data.fechaDevolucionPrevista) : null,
         activo: true,
       },
       include: {
@@ -159,7 +196,7 @@ export async function returnLoan(prestamoId: number, data: {
       await tx.funcionario.upsert({
         where: { ficha: data.devueltoPorFicha },
         update: {},
-        create: { ficha: data.devueltoPorFicha, nombre: `Funcionario ${data.devueltoPorFicha}` },
+        create: { ficha: data.devueltoPorFicha, nombre: nombreProvisorio(data.devueltoPorFicha) },
       });
     }
 

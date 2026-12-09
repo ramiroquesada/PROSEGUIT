@@ -19,6 +19,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
 
 import QuickActionsWidget from './widgets/QuickActionsWidget';
+import AlertsWidget from './widgets/AlertsWidget';
 import LoansAlertWidget from './widgets/LoansAlertWidget';
 import RepairAlertWidget from './widgets/RepairAlertWidget';
 import EquipmentByTypeWidget from './widgets/EquipmentByTypeWidget';
@@ -29,6 +30,7 @@ import styles from './DashboardGrid.module.css';
 const LAYOUT_KEY = 'dashboard_layout';
 
 const DEFAULT_ORDER = [
+  'alerts',
   'quick-actions',
   'loans-alert',
   'repair-alert',
@@ -42,10 +44,10 @@ function loadOrder(): string[] {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (!raw) return DEFAULT_ORDER;
-    const parsed = JSON.parse(raw) as string[];
-    // Validar que contiene todos los widgets esperados (por si se agregaron nuevos)
-    const hasAll = DEFAULT_ORDER.every((id) => parsed.includes(id));
-    return hasAll ? parsed : DEFAULT_ORDER;
+    const parsed = (JSON.parse(raw) as string[]).filter((id) => DEFAULT_ORDER.includes(id));
+    // Los widgets nuevos se agregan al principio sin perder el orden que el usuario ya armó
+    const nuevos = DEFAULT_ORDER.filter((id) => !parsed.includes(id));
+    return [...nuevos, ...parsed];
   } catch {
     return DEFAULT_ORDER;
   }
@@ -53,6 +55,7 @@ function loadOrder(): string[] {
 
 function WidgetContent({ id }: { id: string }) {
   switch (id) {
+    case 'alerts':           return <AlertsWidget />;
     case 'quick-actions':    return <QuickActionsWidget />;
     case 'loans-alert':      return <LoansAlertWidget />;
     case 'repair-alert':     return <RepairAlertWidget />;

@@ -72,6 +72,12 @@ export async function login(ficha: number, password: string, ctx?: AccessContext
     },
   });
 
+  // Limpieza de paso: los refresh tokens vencidos ya no sirven y si no se borran se acumulan.
+  // Si falla no importa: el login ya está hecho.
+  try {
+    await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  } catch { /* se reintenta en el próximo login */ }
+
   await prisma.usuario.update({ where: { id: usuario.id }, data: { ultimoAcceso: new Date() } });
   await recordAccess({ evento: 'LOGIN_OK', ficha, usuarioId: usuario.id }, ctx);
 

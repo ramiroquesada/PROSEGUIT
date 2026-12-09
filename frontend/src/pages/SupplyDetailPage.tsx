@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useConfirm } from '../lib/feedback';
 import { Link, useParams } from 'react-router';
 import { ChevronLeft, Plus, Minus, Scale, Pencil, Archive, ArchiveRestore } from 'lucide-react';
-import { useSupply, useUpdateSupply, type TipoMovimiento } from '../hooks/useSupplies';
+import { useSupply, useUpdateSupply, bajoMinimo, type TipoMovimiento } from '../hooks/useSupplies';
 import { formatFecha, pluralUnidad } from '../lib/supply-movements';
 import MovementModal from '../components/supplies/MovementModal';
 import SupplyFormModal from '../components/supplies/SupplyFormModal';
@@ -63,6 +63,9 @@ export default function SupplyDetailPage() {
         <div className={own.stockBox} data-empty={insumo.stock === 0}>
           <span className={own.stockValue}>{insumo.stock}</span>
           <span className={own.stockUnit}>{pluralUnidad(insumo.stock, insumo.unidad)} en stock</span>
+          {insumo.stockMinimo != null && (
+            <span className={own.stockUnit} data-low={bajoMinimo(insumo)}>Mínimo: {insumo.stockMinimo}</span>
+          )}
         </div>
       </section>
 

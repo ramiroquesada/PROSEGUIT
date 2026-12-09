@@ -14,6 +14,8 @@ export interface Insumo {
   nombre: string;
   unidad: string;
   stock: number;
+  /** Por debajo o igual a este número, el insumo aparece en las alertas. */
+  stockMinimo: number | null;
   activo: boolean;
   observacion: string | null;
   categoria: { id: number; nombre: string };
@@ -68,10 +70,18 @@ function qs(params: Record<string, string | number | boolean | undefined>) {
   return s ? `?${s}` : '';
 }
 
+/** Si el insumo llegó a su stock mínimo (y tiene uno definido). */
+export function bajoMinimo(i: Pick<Insumo, 'stock' | 'stockMinimo'>) {
+  return i.stockMinimo != null && i.stock <= i.stockMinimo;
+}
+
 /** Invalida todo lo que depende del stock de insumos. */
 function useInvalidateSupplies() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: ['supplies'] });
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['supplies'] }),
+    qc.invalidateQueries({ queryKey: ['dashboard', 'alerts'] }),
+  ]);
 }
 
 export function useSupplyCategories() {

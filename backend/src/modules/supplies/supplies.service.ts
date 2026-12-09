@@ -92,6 +92,7 @@ export async function createSupply(data: {
   categoriaId: number;
   unidad?: string;
   observacion?: string;
+  stockMinimo?: number | null;
   ingresoInicial?: number;
 }, usuarioId: number) {
   await assertCategoryExists(data.categoriaId);
@@ -104,6 +105,7 @@ export async function createSupply(data: {
         categoriaId: data.categoriaId,
         unidad: data.unidad || 'unidad',
         observacion: data.observacion || null,
+        stockMinimo: data.stockMinimo ?? null,
       },
     });
     if (data.ingresoInicial && data.ingresoInicial > 0) {
@@ -118,6 +120,7 @@ export async function updateSupply(id: number, data: {
   categoriaId?: number;
   unidad?: string;
   observacion?: string | null;
+  stockMinimo?: number | null;
   activo?: boolean;
 }) {
   const insumo = await prisma.insumo.findUnique({ where: { id } });

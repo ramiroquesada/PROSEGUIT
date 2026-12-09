@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import ExportButton from '../components/ui/ExportButton';
+import { toQuery } from '../lib/query-string';
 import { useRowLink } from '../hooks/useRowLink';
 import { useSearchParams } from 'react-router';
 import { Search, X, Plus, Minus, ChevronDown, Tags, PackagePlus } from 'lucide-react';
-import { useSupplies, useSupplyCategories, useSupplyMovements, type Insumo, type TipoMovimiento } from '../hooks/useSupplies';
+import { useSupplies, useSupplyCategories, useSupplyMovements, bajoMinimo, type Insumo, type TipoMovimiento } from '../hooks/useSupplies';
 import { MOVIMIENTO_OPTIONS, formatFecha, pluralUnidad } from '../lib/supply-movements';
 import MovementModal from '../components/supplies/MovementModal';
 import SupplyFormModal from '../components/supplies/SupplyFormModal';
@@ -116,6 +118,10 @@ function StockView() {
           <input type="checkbox" checked={verBajas} onChange={(e) => setVerBajas(e.target.checked)} /> Dados de baja
         </label>
         <div className={styles.toolbarEnd}>
+          <ExportButton
+            fileName="insumos.csv"
+            endpoint={`/supplies/export${toQuery({ search: search.trim(), categoriaId, incluirInactivos: verBajas })}`}
+          />
           <button className={styles.btn} onClick={() => setVerCategorias(true)}><Tags size={15} /> Categorías</button>
           <button className={styles.btn} data-variant="primary" onClick={() => setNuevo(true)}><PackagePlus size={15} /> Nuevo insumo</button>
         </div>
@@ -162,7 +168,8 @@ function StockView() {
                                 {!i.activo && <span className={styles.inactive}>(dado de baja)</span>}
                               </td>
                               <td>
-                                <span className={styles.stock} data-empty={i.stock === 0}>{i.stock}</span>
+                                <span className={styles.stock} data-empty={i.stock === 0} data-low={bajoMinimo(i)}
+                                  title={i.stockMinimo != null ? `Mínimo: ${i.stockMinimo}` : undefined}>{i.stock}</span>
                                 <span className={styles.unit}>{pluralUnidad(i.stock, i.unidad)}</span>
                               </td>
                               <td>{ultimo ? formatFecha(ultimo.fecha) : <span className={styles.muted}>Sin movimientos</span>}</td>

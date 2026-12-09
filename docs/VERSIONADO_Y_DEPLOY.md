@@ -2,7 +2,7 @@
 
 ## Versión actual
 
-La versión preparada es **2.4.0**. Se muestra como `v2.4.0` en la barra lateral y en la pantalla de ingreso. El backend también la informa en `GET /api/v1/health`.
+La versión preparada es **2.5.0**. Se muestra como `v2.5.0` en la barra lateral y en la pantalla de ingreso. El backend también la informa en `GET /api/v1/health`.
 
 La versión de la aplicación debe coincidir en:
 
@@ -76,3 +76,27 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec backen
 ## Rollback
 
 Si el servicio no arranca y todavía no se realizaron movimientos con la versión nueva, volver a la imagen o commit anterior y conservar el backup. Si ya hubo ENTRADAS, SALIDAS o cambios de asignación, seguir el procedimiento de rollback de [Flujo de equipos y próximo deploy](FLUJO_EQUIPOS_Y_PROXIMO_DEPLOY.md), porque el estado de la base ya puede depender del modelo nuevo.
+
+## Backups diarios
+
+Además del backup que hace `deploy.sh` antes de cada actualización, `scripts/backup.sh` guarda todos los días la base (`pg_dump -Fc`) y las fotos (`uploads.tar.gz`) en `backups/diario/<AAAAMMDDTHHMMSSZ>/`, y borra los que tienen más de `KEEP_DAYS` días (14 por defecto). Si falla a mitad no deja un backup incompleto.
+
+Programarlo una vez en el servidor con `crontab -e`:
+
+```bash
+30 2 * * * cd /ruta/a/proseguit && ./scripts/backup.sh >> backups/diario/backup.log 2>&1
+```
+
+Conviene copiar `backups/` a otro equipo o disco de vez en cuando: si se rompe el disco del servidor, los backups se pierden con él.
+
+### Restaurar un backup
+
+```bash
+# Base de datos (reemplaza el contenido actual)
+docker compose -f docker-compose.prod.yml --env-file .env.production exec -T postgres \
+  pg_restore -U proseguit -d proseguit --clean --if-exists --no-owner < backups/diario/<carpeta>/postgres.dump
+
+# Fotos
+docker compose -f docker-compose.prod.yml --env-file .env.production exec -T backend \
+  sh -c 'tar -C /app/backend/uploads -xzf -' < backups/diario/<carpeta>/uploads.tar.gz
+```

@@ -220,15 +220,7 @@ export async function getEquipmentById(id: number) {
       template: true,
       reservadoPara: { select: { id: true, nombre: true, seccion: { select: { id: true, nombre: true, ciudadId: true } } } },
       imagenes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
-      historial: {
-        include: {
-          usuario: { select: { nombre: true, ficha: true } },
-          oficinaOrigen: { select: { nombre: true } },
-          oficinaDestino: { select: { nombre: true } },
-        },
-        orderBy: { fecha: 'desc' },
-        take: 50,
-      },
+      // El historial no va acá: la ficha lo pide aparte (GET /history/equipment/:id)
     },
   });
 
@@ -995,12 +987,20 @@ export async function getNextSerie(): Promise<number> {
   return (result._max.serie ?? 0) + 1;
 }
 
+/** Fotos activas que puede tener un equipo (las eliminadas no cuentan). */
+export const MAX_FOTOS_POR_EQUIPO = 20;
+
 /** Agrega una nueva imagen al equipo */
 export async function saveEquipmentImage(equipoId: number, uploadedFilePath: string, usuarioId: number, descripcion?: string) {
   const equipo = await prisma.equipo.findUnique({ where: { id: equipoId } });
   if (!equipo) {
     await unlink(uploadedFilePath).catch(() => {});
     throw new AppError(404, 'Equipo no encontrado');
+  }
+  const activas = await prisma.equipoImagen.count({ where: { equipoId, deletedAt: null } });
+  if (activas >= MAX_FOTOS_POR_EQUIPO) {
+    await unlink(uploadedFilePath).catch(() => {});
+    throw new AppError(400, `El equipo ya tiene ${MAX_FOTOS_POR_EQUIPO} fotos. Eliminá alguna antes de subir otra.`);
   }
 
   const filename = path.basename(uploadedFilePath);

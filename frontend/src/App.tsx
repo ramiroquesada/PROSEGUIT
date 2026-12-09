@@ -22,6 +22,7 @@ const AccessLogPage = lazy(() => import('./pages/AccessLogPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const SuppliesPage = lazy(() => import('./pages/SuppliesPage'));
 const SupplyDetailPage = lazy(() => import('./pages/SupplyDetailPage'));
+const EquipmentSheetPage = lazy(() => import('./pages/EquipmentSheetPage'));
 
 const PageLoader = () => (
   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: '200px', color: 'var(--color-text-secondary)' }}>
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="equipos/lote" element={<BulkEquipmentPage />} />
           <Route path="equipos/:id" element={<EquipmentDetailPage />} />
           <Route path="equipos/:id/editar" element={<EquipmentFormPage />} />
+          <Route path="equipos/:id/hoja" element={<EquipmentSheetPage />} />
           <Route path="stock" element={<StockPage />} />
           <Route path="insumos" element={<SuppliesPage />} />
           <Route path="insumos/:id" element={<SupplyDetailPage />} />

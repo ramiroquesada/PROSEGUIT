@@ -104,7 +104,7 @@ interface Equipment {
       ciudad: { id: number; nombre: string };
     };
   };
-  template: { id: number; nombre: string } | null;
+  template: { id: number; nombre: string; marca?: string | null; especificaciones?: Record<string, unknown> | null } | null;
   stockEtapa: StockEtapa | null;
   stockDesde: string | null;
   condicion: Condicion | null;

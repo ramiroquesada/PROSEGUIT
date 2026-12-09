@@ -21,6 +21,11 @@ class ApiClient {
     localStorage.setItem('refreshToken', refreshToken);
   }
 
+  /** Refresh token de esta sesión (para que el backend no la cierre al cambiar la contraseña). */
+  getRefreshToken() {
+    return this.refreshToken;
+  }
+
   clearTokens() {
     this.accessToken = null;
     this.refreshToken = null;
@@ -121,6 +126,33 @@ class ApiClient {
 
   delete<T>(endpoint: string, options?: RequestOptions) {
     return this.request<T>(endpoint, { ...options, method: 'DELETE' });
+  }
+
+  /**
+   * Descarga un archivo del API (p. ej. un CSV) con el token y lo guarda con el
+   * nombre que manda el servidor en Content-Disposition.
+   */
+  async download(endpoint: string, fallbackName: string): Promise<void> {
+    const doFetch = () => fetch(`${API_URL}${endpoint}`, {
+      headers: this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {},
+    });
+    let response = await doFetch();
+    if (response.status === 401 && this.refreshToken && await this.tryRefresh()) {
+      response = await doFetch();
+    }
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'No se pudo descargar el archivo' }));
+      throw new ApiError(response.status, error.error || 'Error desconocido');
+    }
+    const nombre = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   /** Sube un archivo (multipart/form-data). No pone Content-Type para que el browser lo genere con el boundary. */

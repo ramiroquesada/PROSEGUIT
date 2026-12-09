@@ -13,6 +13,9 @@ vi.mock('../../utils/prisma.js', () => ({
     },
     funcionario: {
       upsert: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
     },
     prestamo: {
       findFirst: vi.fn(),
@@ -24,7 +27,7 @@ vi.mock('../../utils/prisma.js', () => ({
   },
 }));
 
-import { createLoan, returnLoan } from './loans.service.js';
+import { createLoan, returnLoan, getFuncionario } from './loans.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
@@ -33,7 +36,7 @@ const mockPrisma = prisma as unknown as {
   $queryRaw: ReturnType<typeof vi.fn>;
   equipo: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
   oficina: { findUnique: ReturnType<typeof vi.fn> };
-  funcionario: { upsert: ReturnType<typeof vi.fn> };
+  funcionario: Record<'upsert' | 'findUnique' | 'create' | 'update', ReturnType<typeof vi.fn>>;
   prestamo: {
     findFirst: ReturnType<typeof vi.fn>;
     findUnique: ReturnType<typeof vi.fn>;
@@ -216,5 +219,53 @@ describe('returnLoan', () => {
     expect(mockPrisma.equipo.update).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ estado: 'PRESTADO' }),
     }));
+  });
+});
+
+
+describe('createLoan: funcionario y fecha prevista', () => {
+  beforeEach(() => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({ id: 5, oficinaId: 3, estado: 'ACTIVO', oficina: { tipo: 'OFICINA' } });
+    mockPrisma.oficina.findUnique.mockResolvedValue({ tipo: 'OFICINA' });
+    mockPrisma.prestamo.findFirst.mockResolvedValue(null);
+    mockPrisma.prestamo.create.mockResolvedValue({ id: 20 });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 5 });
+  });
+
+  it('crea la ficha con el nombre cargado', async () => {
+    mockPrisma.funcionario.findUnique.mockResolvedValue(null);
+    await createLoan({ equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 4321, solicitanteNombre: ' Ana Pérez ' }, 1);
+    expect(mockPrisma.funcionario.create).toHaveBeenCalledWith({ data: { ficha: 4321, nombre: 'Ana Pérez' } });
+  });
+
+  it('reemplaza el nombre provisorio, pero no pisa un nombre real', async () => {
+    mockPrisma.funcionario.findUnique.mockResolvedValueOnce({ ficha: 4321, nombre: 'Funcionario 4321' });
+    await createLoan({ equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 4321, solicitanteNombre: 'Ana Pérez' }, 1);
+    expect(mockPrisma.funcionario.update).toHaveBeenCalledWith({ where: { ficha: 4321 }, data: { nombre: 'Ana Pérez' } });
+
+    mockPrisma.funcionario.update.mockClear();
+    mockPrisma.funcionario.findUnique.mockResolvedValueOnce({ ficha: 4321, nombre: 'Ana María Pérez' });
+    await createLoan({ equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 4321, solicitanteNombre: 'Otra' }, 1);
+    expect(mockPrisma.funcionario.update).not.toHaveBeenCalled();
+  });
+
+  it('guarda la fecha prevista y rechaza una fecha pasada', async () => {
+    mockPrisma.funcionario.findUnique.mockResolvedValue({ ficha: 1, nombre: 'X' });
+    await createLoan({ equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 1, fechaDevolucionPrevista: '2999-01-31' }, 1);
+    expect(mockPrisma.prestamo.create.mock.calls[0][0].data.fechaDevolucionPrevista).toEqual(new Date('2999-01-31'));
+
+    await expect(createLoan({ equipoId: 5, oficinaDestinoId: 2, solicitanteFicha: 1, fechaDevolucionPrevista: '2000-01-01' }, 1))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('getFuncionario', () => {
+  it('marca el nombre provisorio', async () => {
+    (prisma as any).funcionario.findUnique.mockResolvedValue({ ficha: 7, nombre: 'Funcionario 7', oficina: null });
+    await expect(getFuncionario(7)).resolves.toMatchObject({ nombreProvisorio: true });
+  });
+  it('404 si no existe', async () => {
+    (prisma as any).funcionario.findUnique.mockResolvedValue(null);
+    await expect(getFuncionario(7)).rejects.toMatchObject({ statusCode: 404 });
   });
 });

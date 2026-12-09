@@ -8,7 +8,7 @@ import styles from './supplies.module.css';
 
 interface Props {
   /** Si viene, edita; si no, crea. */
-  insumo?: Pick<Insumo, 'id' | 'nombre' | 'unidad' | 'observacion' | 'categoria'>;
+  insumo?: Pick<Insumo, 'id' | 'nombre' | 'unidad' | 'observacion' | 'categoria' | 'stockMinimo'>;
   /** Categoría preseleccionada al crear (p. ej. la del filtro activo). */
   categoriaInicial?: number;
   onClose: () => void;
@@ -29,6 +29,7 @@ export default function SupplyFormModal({ insumo, categoriaInicial, onClose }: P
   const [nuevaCategoria, setNuevaCategoria] = useState('');
   const [unidad, setUnidad] = useState(insumo?.unidad ?? 'unidad');
   const [ingresoInicial, setIngresoInicial] = useState('');
+  const [stockMinimo, setStockMinimo] = useState(insumo?.stockMinimo != null ? String(insumo.stockMinimo) : '');
   const [observacion, setObservacion] = useState(insumo?.observacion ?? '');
   const [error, setError] = useState('');
 
@@ -42,6 +43,8 @@ export default function SupplyFormModal({ insumo, categoriaInicial, onClose }: P
     if (categoriaId === NUEVA && !nuevaCategoria.trim()) { setError('Escribí el nombre de la categoría nueva'); return; }
     const inicial = ingresoInicial ? Number(ingresoInicial) : 0;
     if (!Number.isInteger(inicial) || inicial < 0) { setError('El ingreso inicial debe ser un número entero'); return; }
+    const minimo = stockMinimo.trim() === '' ? null : Number(stockMinimo);
+    if (minimo !== null && (!Number.isInteger(minimo) || minimo < 0)) { setError('El stock mínimo debe ser un número entero'); return; }
 
     try {
       const catId = categoriaId === NUEVA
@@ -52,6 +55,7 @@ export default function SupplyFormModal({ insumo, categoriaInicial, onClose }: P
         nombre: nombre.trim(),
         categoriaId: catId,
         unidad: unidad.trim() || 'unidad',
+        stockMinimo: minimo,
       };
 
       if (insumo) {
@@ -114,6 +118,13 @@ export default function SupplyFormModal({ insumo, categoriaInicial, onClose }: P
                   onChange={(e) => setIngresoInicial(e.target.value)} placeholder="0" />
               </div>
             )}
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="sup-minimo">Stock mínimo</label>
+            <input id="sup-minimo" type="number" min={0} step={1} className={styles.input} value={stockMinimo}
+              onChange={(e) => setStockMinimo(e.target.value)} placeholder="Sin aviso" />
+            <span className={styles.hint}>Cuando el stock llegue a este número, el insumo aparece en las alertas del dashboard. Vacío = sin aviso.</span>
           </div>
 
           <div className={styles.field}>

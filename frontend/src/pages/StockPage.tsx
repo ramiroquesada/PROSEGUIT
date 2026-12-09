@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ExportButton from '../components/ui/ExportButton';
 import { useRowLink } from '../hooks/useRowLink';
 import { Search, X, PackageCheck, Boxes, PackageSearch, Hourglass } from 'lucide-react';
 import { useStock, useSetStockStage, type StockItem } from '../hooks/useEquipment';
@@ -136,6 +137,7 @@ export default function StockPage() {
 
       {/* ── Filtros ── */}
       <div className={styles.toolbar}>
+        <ExportButton fileName="stock.csv" endpoint="/equipment/stock/export" />
         <div className={styles.searchWrapper}>
           <Search size={15} className={styles.searchIcon} />
           <input

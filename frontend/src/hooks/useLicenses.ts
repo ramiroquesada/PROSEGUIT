@@ -109,6 +109,7 @@ export function useCreateLicense() {
     }) => api.post<Licencia>('/licenses', data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['licenses'] });
+      qc.invalidateQueries({ queryKey: ['dashboard', 'alerts'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
     },
   });
@@ -138,6 +139,7 @@ export function useUpdateLicense() {
     }) => api.put<Licencia>(`/licenses/${id}`, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['licenses'] });
+      qc.invalidateQueries({ queryKey: ['dashboard', 'alerts'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
     },
   });
@@ -149,6 +151,7 @@ export function useDeleteLicense() {
     mutationFn: (id: number) => api.delete(`/licenses/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['licenses'] });
+      qc.invalidateQueries({ queryKey: ['dashboard', 'alerts'] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
     },
   });

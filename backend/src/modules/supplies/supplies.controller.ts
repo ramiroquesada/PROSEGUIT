@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { TipoMovimientoInsumo } from '@prisma/client';
 import * as service from './supplies.service.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { sendCsv } from '../../utils/csv.js';
 import { parseDayBoundary } from '../../utils/day-range.js';
 
 const TIPOS: TipoMovimientoInsumo[] = ['INGRESO', 'ENTREGA', 'AJUSTE'];
@@ -29,6 +30,24 @@ export async function listHandler(req: Request, res: Response) {
     categoriaId: positiveInt(req.query.categoriaId),
     incluirInactivos: req.query.incluirInactivos === 'true',
   }));
+}
+
+export async function exportHandler(req: Request, res: Response) {
+  const data = await service.listSupplies({
+    search: typeof req.query.search === 'string' && req.query.search.trim() ? req.query.search.trim() : undefined,
+    categoriaId: positiveInt(req.query.categoriaId),
+    incluirInactivos: req.query.incluirInactivos === 'true',
+  });
+  type Fila = (typeof data)[number];
+  sendCsv<Fila>(res, 'insumos', data, [
+    { header: 'Categoría', value: (r) => r.categoria.nombre },
+    { header: 'Insumo', value: (r) => r.nombre },
+    { header: 'Stock', value: (r) => r.stock },
+    { header: 'Unidad', value: (r) => r.unidad },
+    { header: 'Activo', value: (r) => r.activo },
+    { header: 'Último movimiento', value: (r) => r.movimientos[0]?.fecha },
+    { header: 'Observación', value: (r) => r.observacion },
+  ]);
 }
 
 export async function getHandler(req: Request, res: Response) {

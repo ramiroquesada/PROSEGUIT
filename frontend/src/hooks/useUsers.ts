@@ -72,7 +72,7 @@ export function useRevokeSessions() {
 export function useChangePassword() {
   return useMutation({
     mutationFn: (data: { currentPassword: string; newPassword: string }) =>
-      api.post('/users/change-password', data),
+      api.post('/users/change-password', { ...data, refreshToken: api.getRefreshToken() ?? undefined }),
   });
 }
 

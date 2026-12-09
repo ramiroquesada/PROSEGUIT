@@ -224,6 +224,23 @@
   }
 }
 
+.sheetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+
+  &:hover { border-color: var(--color-primary); color: var(--color-primary); }
+}
+
 .editBtn {
   display: inline-flex;
   align-items: center;
@@ -1174,3 +1191,6 @@
   font-size: var(--font-size-xs);
   font-weight: 600;
 }
+
+/* Los atajos a Préstamos son links con el mismo aspecto que los botones de acción */
+a.heroActionBtn { text-decoration: none; }

@@ -48,6 +48,10 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `POST /equipment/:id/send-to-service` — body: `{servicioId, motivo}`
 - `POST /equipment/:id/decommission` — body: `{motivo}`
 - `POST /equipment/:id/return-from-service` — body: `{diagnostico?}`
+- `PATCH /equipment/:id/stock-reservation` — body: `{oficinaId: number|null, nota?}` — reserva un equipo en Stock para una oficina (null la libera)
+- `GET /equipment/export` y `GET /equipment/stock/export` — CSV (`;`, UTF-8 con BOM) con los mismos filtros que el listado
+- Las acciones de equipo aceptan `ticket?` (máx. 50) en el body; se guarda en el historial
+- `POST /equipment/:id/images` — máx. 20 fotos activas por equipo (400 al pasarse)
 
 ### Locations (`/locations`)
 - `GET /locations/tree` — árbol Ciudad > Sección > Oficina completo
@@ -61,14 +65,18 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 ### Dashboard (`/dashboard`)
 - `GET /dashboard/stats` → `{totalEquipos, activos, enReparacion, dadosDeBaja, enDeposito, prestamosActivos, totalUbicaciones}`
 - `GET /dashboard/recent-activity?limit=20` → array de actividad reciente
+- `GET /dashboard/alerts` → `{diasAviso, total, prestamosVencidos, insumosBajoMinimo, licencias, garantias, finVida}`; cada grupo `{total, items}` (máx. 8 ítems)
 
 ### History (`/history`)
 - `GET /history` — query: `page, limit, accion, search, desde, hasta`
 - `GET /history/equipment/:equipoId` — historial de un equipo específico
+- `GET /history/export` — CSV con los mismos filtros
 
 ### Loans (`/loans`)
-- `GET /loans` — query: `activo, page, limit`
-- `POST /loans` — body: `{equipoId, oficinaDestinoId, solicitanteFicha, motivo?}`
+- `GET /loans` — query: `activo, vencidos=true, equipoId, search, page, limit`
+- `GET /loans/export` — CSV con los mismos filtros
+- `GET /loans/funcionarios/:ficha` → `{ficha, nombre, nombreProvisorio}` o 404
+- `POST /loans` — body: `{equipoId, oficinaDestinoId, solicitanteFicha, solicitanteNombre?, fechaDevolucionPrevista? (YYYY-MM-DD, no pasada), motivo?}`
 - `POST /loans/:id/return` — body: `{devueltoPorFicha?}`
 
 ### Model Templates (`/model-templates`)

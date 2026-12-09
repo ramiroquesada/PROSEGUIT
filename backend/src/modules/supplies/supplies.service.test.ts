@@ -138,7 +138,7 @@ describe('createSupply', () => {
   it('crea en 0 sin movimientos si no hay ingreso inicial', async () => {
     await createSupply({ nombre: 'Cable VGA', categoriaId: 3 }, 99);
     expect(db.insumo.create).toHaveBeenCalledWith({
-      data: { nombre: 'Cable VGA', categoriaId: 3, unidad: 'unidad', observacion: null },
+      data: { nombre: 'Cable VGA', categoriaId: 3, unidad: 'unidad', observacion: null, stockMinimo: null },
     });
     expect(db.movimientoInsumo.create).not.toHaveBeenCalled();
   });

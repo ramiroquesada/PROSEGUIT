@@ -11,4 +11,6 @@ export const createUserSchema = z.object({
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+  /** Sesión que hace el cambio: no se cierra junto con las demás. */
+  refreshToken: z.string().max(1000).optional(),
 });

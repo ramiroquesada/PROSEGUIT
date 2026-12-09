@@ -27,9 +27,17 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (noviembre 2026 · v2.4.0)
+## Estado actual del proyecto (diciembre 2026 · v2.5.0)
 
-> v2.4.0 **desplegada en la oficina el 18/11/2026** (desde v2.3.0, commit `a05e4c0`; backup previo en `backups/20261118T105721Z-a05e4c0/` del servidor).
+> En producción: v2.4.0, **desplegada en la oficina el 18/11/2026** (desde v2.3.0, commit `a05e4c0`; backup previo en `backups/20261118T105721Z-a05e4c0/` del servidor).
+> v2.5.0 preparada y **pendiente de deploy**: pasos en `DEPLOY_PENDIENTE.md`.
+
+### ✅ Completado (diciembre 8) — v2.5.0, auditoría en cuatro rondas
+
+- **Ronda 1 — fotos, seguridad, licencias y errores**: `location ^~ /uploads/` en nginx, fotos verificadas por contenido y servidas con nosniff + CSP sandbox, filtro de estado de licencias en la consulta, sesiones cortadas al desactivar o cambiar rol, filtros de fecha en hora de Uruguay, errores de Prisma mapeados a 400/404/409
+- **Ronda 2 — concurrencia y datos**: acciones de equipo bajo `pg_advisory_xact_lock` por equipo, edición con diff (antes → después) en el historial, script `reparar-datos`
+- **Ronda 3 — velocidad del técnico**: `AdminRoute` y menú por rol (técnicos ven "Mi usuario"), búsqueda global Ctrl+K (`CommandPalette`), diálogos propios (`lib/feedback.tsx`: `useConfirm`, `useNotice`, `useToast`), filas como links (`useRowLink`), ticket en acciones, reserva de equipos en Stock
+- **Ronda 4 — préstamos, reportes y alertas**: devolución prevista y filtro Vencidos en préstamos, nombre del funcionario por ficha, exportación CSV (`utils/csv.ts`, `ExportButton`), alertas en el dashboard con contador en el menú (`alerts.service.ts`), stock mínimo de insumos, hoja de entrega `/equipos/:id/hoja`, límite de 20 fotos por equipo, scripts `limpiar-fotos` y `scripts/backup.sh`, cambio de contraseña que cierra las otras sesiones
 
 ### ✅ Completado (noviembre 17) — v2.4.0, pedido de stock del director
 
@@ -58,20 +66,20 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | Módulo | Endpoints principales |
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
-| `equipment` | GET list/detail/stock, POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-service/return-from-service, PATCH stock-stage |
+| `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
 | `locations` | GET tree, POST/PUT cities/sections/offices |
-| `dashboard` | GET stats, GET recent-activity |
-| `history` | GET list (paginado + filtros), GET by equipoId |
-| `loans` | GET list, POST crear, POST return |
+| `dashboard` | GET stats, GET recent-activity, GET alerts |
+| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV) |
+| `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
 | `licenses` | GET list/summary/detail, POST crear, PUT editar, DELETE (con estado derivado) |
 | `model-templates` | CRUD completo (admin only) |
 | `equipment-types` | CRUD de tipos de equipo (escritura admin only, no borra tipos en uso) |
 | `service-providers` | CRUD completo (admin only) |
 | `users` | CRUD + reset-password + change-password + revoke-sessions |
 | `access-log` | GET list (paginado + filtros), GET summary (admin only) |
-| `supplies` | GET/POST/PUT categories, GET list/detail, POST crear, PUT editar (incl. baja), POST :id/movements (INGRESO/ENTREGA/AJUSTE), GET movements (registro global) |
+| `supplies` | GET/POST/PUT categories, GET list/detail, POST crear, PUT editar (incl. baja), POST :id/movements (INGRESO/ENTREGA/AJUSTE), GET movements (registro global), GET export (CSV) |
 
-### ✅ Frontend — 19 rutas (18 páginas)
+### ✅ Frontend — 20 rutas (19 páginas)
 
 | Ruta | Página | Descripción |
 |------|--------|-------------|
@@ -82,6 +90,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `/equipos/nuevo` | EquipmentFormPage | Formulario con plantillas de modelos |
 | `/equipos/:id` | EquipmentDetailPage | Ficha + acciones + timeline + sección licencias |
 | `/equipos/:id/editar` | EquipmentFormPage | Edición |
+| `/equipos/:id/hoja` | EquipmentSheetPage | Hoja de entrega imprimible (A4) con datos del equipo y firmas |
 | `/equipos/lote` | BulkEquipmentPage | Carga masiva: campos compartidos + tabla por equipo con series correlativas |
 | `/stock` | StockPage | Equipos disponibles por tipo, etapas A revisar / Listo, días en stock |
 | `/insumos` | SuppliesPage | Insumos por categoría (búsqueda, plegables, ingreso/entrega rápida) + pestaña Movimientos |
@@ -132,7 +141,7 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 140 tests unitarios del backend (no requiere DB)
+npm test                 # 220 tests unitarios del backend (no requiere DB)
 cd backend && npm run test:integration  # 45 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
@@ -286,6 +295,11 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261117000100_ensure_stock_office` — crea la oficina "Stock disponible" si no existe
   - `20261118000000_add_condicion_equipo` — enum `condicion_equipo` y columna `condicion`
   - `20261118000100_add_insumos` — tablas de insumos, categorías y movimientos + categorías iniciales
+- v2.5.0 (aditivas, columnas nulas):
+  - `20261208000000_ticket_y_reserva` — `historial.ticket` (con índice) y reserva en `equipo` (`reservado_para_id`, `reservado_nota`, `reservado_desde`)
+  - `20261208000100_prestamo_devolucion_prevista` — `prestamo.fecha_devolucion_prevista`
+  - `20261208000200_insumo_stock_minimo` — `insumo.stock_minimo`
+- Pendiente: índice único parcial de préstamos activos por equipo — recién después de correr `reparar-datos --apply --prestamos` en producción
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
 
 ---
@@ -309,14 +323,14 @@ PROSEGIT/
 │   │   └── migrations/20260322153214_init/  # Migración inicial (schema base)
 │   │   └── migrations/20260328173932_add_estado_nuevo/  # Agrega NUEVO al enum estado_equipo
 │   │   └── migrations/20260328200000_add_asignacion_accion/  # Agrega ASIGNACION al enum accion_tipo
-│   │   └── migrations/…                # 24 en total (ver "Migración DB")
+│   │   └── migrations/…                # 27 en total (ver "Migración DB")
 │   ├── prisma.config.ts               # Config Prisma 7 con adapter pg
 │   └── src/
 │       ├── index.ts                   # Punto de entrada Express
 │       ├── config/                    # env.ts (JWT_SECRET, DB URL, PORT)
 │       ├── middleware/                # auth.ts, validate.ts, error-handler.ts, request-id.ts
 │       ├── utils/                     # prisma.ts (pooling), pagination.ts, equipment-status.ts, logger.ts
-│       ├── scripts/                   # Scripts de una vez (pasar-nuevos-a-stock.ts, audit-data.ts); en prod: node dist/scripts/…
+│       ├── scripts/                   # Scripts a mano (pasar-nuevos-a-stock, audit-data, reparar-datos, limpiar-fotos); en prod: node dist/scripts/…
 │       └── modules/                   # Un directorio por dominio (ver tabla arriba)
 │           └── {dominio}/
 │               ├── {dominio}.routes.ts
@@ -502,7 +516,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.5.0 (reparar-datos y backups diarios). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -526,11 +540,11 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [x] Fase 2 — pasar a stock desde la ficha + condición
 - [x] Fase 3 — insumos
 - [ ] **Fase 4 — tintas** (en stand by desde el 17/11/2026): stock de cartuchos/tóner por modelo de impresora
-- [ ] **Fase 5** — stock mínimo por insumo, lista de compras y aviso de consumo de tintas
+- [ ] **Fase 5** — ~~stock mínimo por insumo~~ (hecho en v2.5.0, con aviso en las alertas), lista de compras y aviso de consumo de tintas
 
 ### General
 
-- [ ] **Sistema de alertas** — notificaciones in-app (y opcionalmente email) para: garantías por vencer, equipos sin mantenimiento, licencias próximas a expirar, equipos obsoletos por fecha de fin de vida
+- [ ] **Sistema de alertas** — in-app hecho en v2.5.0 (widget + contador: préstamos vencidos, insumos en mínimo, licencias, garantías, fin de vida). Falta: email y equipos sin mantenimiento
 - [ ] **Gestión de costos** — precio de compra, depreciación opcional, costo total por área/ciudad/sección. Visible en dashboard analítico
 - [ ] **Dashboard analítico ampliado** — widgets configurables: equipos por tipo/área, costos acumulados, comparativas por período, gráficos de estado general
 
@@ -538,5 +552,5 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 
 - [ ] **Automatizaciones** — reglas simples configurables: recordatorios automáticos, cambio de estado al cumplir condición, notificación al técnico asignado
 - [x] **Carga masiva de equipos** — `/equipos/lote` con campos compartidos y series correlativas editables por fila
-- [ ] **CSV/Excel** — carga masiva de usuarios o licencias desde planilla o export de las mismas
+- [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
 - [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/sección/oficina con contadores de equipos por nodo

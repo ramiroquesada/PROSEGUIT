@@ -23,6 +23,7 @@ router.put('/categories/:id', validate(updateSupplyCategorySchema), controller.u
 router.get('/movements', controller.listMovementsHandler);
 
 router.get('/', controller.listHandler);
+router.get('/export', controller.exportHandler);
 router.post('/', validate(createSupplySchema), controller.createHandler);
 router.get('/:id', controller.getHandler);
 router.put('/:id', validate(updateSupplySchema), controller.updateHandler);
