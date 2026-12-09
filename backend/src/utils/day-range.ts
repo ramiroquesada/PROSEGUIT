@@ -5,6 +5,20 @@
  */
 export const APP_UTC_OFFSET = '-03:00';
 
+const OFFSET_MS = 3 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 00:00 de hoy en hora de Uruguay (el último corte de medianoche) */
+export function startOfTodayUy(now: Date = new Date()): Date {
+  const local = now.getTime() - OFFSET_MS;
+  return new Date(Math.floor(local / DAY_MS) * DAY_MS + OFFSET_MS);
+}
+
+/** Próxima medianoche (00:00 de mañana) en hora de Uruguay */
+export function nextMidnightUy(now: Date = new Date()): Date {
+  return new Date(startOfTodayUy(now).getTime() + DAY_MS);
+}
+
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**

@@ -27,11 +27,16 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.5.0)
+## Estado actual del proyecto (diciembre 2026 · v2.6.0)
 
 > En producción: v2.5.0, **desplegada en la oficina el 09/12/2026** (desde v2.4.0, commit `85cf7fb`; backup previo en `backups/20261209T102901Z-85cf7fb/` del servidor).
 > Tras el deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
-> Sin publicar: índice único de préstamos activos (`20261209000000_prestamo_activo_unico`), se aplica solo en el próximo deploy.
+> v2.6.0 preparada y **pendiente de deploy** (pasos en `DEPLOY_PENDIENTE.md`): cierre diario de sesiones a las 00:00 e índice único de préstamos activos.
+
+### ✅ Completado (diciembre 9) — v2.6.0
+
+- **Cierre diario de sesiones** — access y refresh token vencen como máximo a la próxima medianoche de Uruguay (`issueTokens` en `auth.service.ts`, `nextMidnightUy` / `startOfTodayUy` en `utils/day-range.ts`), y el refresh rechaza tokens creados antes de la última. Sin cron ni proceso programado. El frontend redirige a `/login?sesion=vencida`, que muestra el aviso
+- **Índice único de préstamos activos** — `20261209000000_prestamo_activo_unico`
 
 ### ✅ Completado (diciembre 8) — v2.5.0, auditoría en cuatro rondas
 
@@ -107,7 +112,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `/accesos` | AccessLogPage | Registro de accesos y seguridad (admin) |
 
 ### ✅ Características implementadas
-- Auth completa con JWT access + refresh tokens con **rotación automática** (cada refresh emite un nuevo refresh token, invalidando el anterior)
+- Auth completa con JWT access + refresh tokens con **rotación automática** (cada refresh emite un nuevo refresh token, invalidando el anterior). **Todas las sesiones vencen a las 00:00** (hora de Uruguay): cada día queda un login en el registro de accesos
 - Página de cambio de contraseña (`/cambiar-password`) — **redirige forzosamente** si `forcePasswordChange` es true (ProtectedRoute lo intercepta)
 - Acciones de equipos: ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina / asignar desde Stock, pasar a stock, enviar y retornar de servicio externo, préstamo. No hay "baja": el descarte es ENTRADA → asignada Depósito → SALIDA
 - Historial completo de cada acción con motivo, ubicación origen/destino, técnico y fecha
@@ -142,7 +147,7 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 220 tests unitarios del backend (no requiere DB)
+npm test                 # 224 tests unitarios del backend (no requiere DB)
 cd backend && npm run test:integration  # 45 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
@@ -300,7 +305,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261208000000_ticket_y_reserva` — `historial.ticket` (con índice) y reserva en `equipo` (`reservado_para_id`, `reservado_nota`, `reservado_desde`)
   - `20261208000100_prestamo_devolucion_prevista` — `prestamo.fecha_devolucion_prevista`
   - `20261208000200_insumo_stock_minimo` — `insumo.stock_minimo`
-- Sin publicar:
+- v2.6.0:
   - `20261209000000_prestamo_activo_unico` — índice único parcial `prestamo(equipo_id) WHERE activo`: un solo préstamo activo por equipo. Prisma no puede declararlo, así que vive sólo en la migración (no está en `schema.prisma`). Requería cerrar antes los duplicados de v1 con `reparar-datos --apply --prestamos`, que se corrió en producción el 09/12/2026
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
 
@@ -518,7 +523,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.6.0 (verificar el índice de préstamos). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 

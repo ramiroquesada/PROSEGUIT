@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseDayBoundary, parseDayRange } from './day-range.js';
+import { parseDayBoundary, parseDayRange, startOfTodayUy, nextMidnightUy } from './day-range.js';
 
 describe('parseDayBoundary', () => {
   it('"hasta" incluye el día completo en hora de Uruguay', () => {
@@ -27,5 +27,19 @@ describe('parseDayBoundary', () => {
     expect(parseDayBoundary('ayer', 'start')).toBeUndefined();
     expect(parseDayBoundary('2026-02-31', 'end')).toBeUndefined();
     expect(parseDayBoundary(['2026-01-01'], 'start')).toBeUndefined();
+  });
+});
+
+describe('medianoche en hora de Uruguay', () => {
+  it('a las 23:50 de Uruguay (02:50 UTC del día siguiente) el corte es en 10 minutos', () => {
+    const now = new Date('2026-12-10T02:50:00Z');
+    expect(startOfTodayUy(now).toISOString()).toBe('2026-12-09T03:00:00.000Z');
+    expect(nextMidnightUy(now).toISOString()).toBe('2026-12-10T03:00:00.000Z');
+  });
+
+  it('justo a las 00:00 de Uruguay empieza el día nuevo', () => {
+    const now = new Date('2026-12-10T03:00:00Z');
+    expect(startOfTodayUy(now).toISOString()).toBe('2026-12-10T03:00:00.000Z');
+    expect(nextMidnightUy(now).toISOString()).toBe('2026-12-11T03:00:00.000Z');
   });
 });

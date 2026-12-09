@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import styles from './LoginPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const sesionVencida = useSearchParams()[0].get('sesion') === 'vencida';
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -44,6 +45,11 @@ export default function LoginPage() {
           <p className={styles.formSubtitle}>Ingresá tu ficha y contraseña para continuar</p>
 
           {error && <div className={styles.error}>⚠ {error}</div>}
+          {!error && sesionVencida && (
+            <div className={styles.notice} role="status">
+              Tu sesión se cerró. Las sesiones se cierran todos los días a las 00:00: ingresá de nuevo.
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             <div className={styles.field}>

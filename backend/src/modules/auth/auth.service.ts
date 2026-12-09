@@ -6,9 +6,10 @@ import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 import type { JwtPayload } from '../../middleware/auth.js';
 import { recordAccess, getLockMinutesLeft, type AccessContext } from '../access-log/access-log.service.js';
+import { nextMidnightUy, startOfTodayUy } from '../../utils/day-range.js';
 
 function parseDuration(duration: string): number {
-  const match = duration.match(/^(\d+)([dhm])$/);
+  const match = duration.match(/^(\d+)([dhms])$/);
   if (!match) return 7 * 24 * 60 * 60 * 1000; // default 7 days
   const value = parseInt(match[1], 10);
   const unit = match[2];
@@ -16,8 +17,28 @@ function parseDuration(duration: string): number {
     case 'd': return value * 24 * 60 * 60 * 1000;
     case 'h': return value * 60 * 60 * 1000;
     case 'm': return value * 60 * 1000;
+    case 's': return value * 1000;
     default: return 7 * 24 * 60 * 60 * 1000;
   }
+}
+
+/**
+ * Todas las sesiones se cortan a las 00:00 (hora de Uruguay): así cada día que alguien
+ * trabaja queda un LOGIN_OK en el registro de accesos. Los dos tokens vencen como máximo
+ * a la próxima medianoche, y el refresh rechaza cualquier token creado antes de la última
+ * (eso corta también los emitidos antes de esta regla). No depende de ningún proceso programado.
+ */
+function issueTokens(payload: JwtPayload, now: Date = new Date()) {
+  const restante = nextMidnightUy(now).getTime() - now.getTime();
+  const accessMs = Math.min(parseDuration(env.jwt.expiresIn), restante);
+  const refreshMs = Math.min(parseDuration(env.jwt.refreshExpiresIn), restante);
+  const segundos = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
+
+  return {
+    accessToken: jwt.sign(payload, env.jwt.secret, { expiresIn: segundos(accessMs) } as SignOptions),
+    refreshToken: jwt.sign(payload, env.jwt.refreshSecret, { expiresIn: segundos(refreshMs) } as SignOptions),
+    expiresAt: new Date(now.getTime() + refreshMs),
+  };
 }
 
 export async function login(ficha: number, password: string, ctx?: AccessContext) {
@@ -53,16 +74,9 @@ export async function login(ficha: number, password: string, ctx?: AccessContext
     jti: randomUUID(),
   };
 
-  const accessToken = jwt.sign(payload, env.jwt.secret, {
-    expiresIn: env.jwt.expiresIn,
-  } as SignOptions);
-
-  const refreshToken = jwt.sign(payload, env.jwt.refreshSecret, {
-    expiresIn: env.jwt.refreshExpiresIn,
-  } as SignOptions);
+  const { accessToken, refreshToken, expiresAt } = issueTokens(payload);
 
   // Guardar refresh token en DB
-  const expiresAt = new Date(Date.now() + parseDuration(env.jwt.refreshExpiresIn));
 
   await prisma.refreshToken.create({
     data: {
@@ -72,10 +86,12 @@ export async function login(ficha: number, password: string, ctx?: AccessContext
     },
   });
 
-  // Limpieza de paso: los refresh tokens vencidos ya no sirven y si no se borran se acumulan.
-  // Si falla no importa: el login ya está hecho.
+  // Limpieza de paso: los refresh tokens vencidos (o de días anteriores) ya no sirven y si no
+  // se borran se acumulan. Si falla no importa: el login ya está hecho.
   try {
-    await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+    await prisma.refreshToken.deleteMany({
+      where: { OR: [{ expiresAt: { lt: new Date() } }, { createdAt: { lt: startOfTodayUy() } }] },
+    });
   } catch { /* se reintenta en el próximo login */ }
 
   await prisma.usuario.update({ where: { id: usuario.id }, data: { ultimoAcceso: new Date() } });
@@ -100,7 +116,9 @@ export async function refreshAccessToken(refreshToken: string) {
     include: { usuario: true },
   });
 
-  if (!stored || stored.expiresAt < new Date()) {
+  // Vencido, o creado antes de la última medianoche: la sesión de ayer ya no sirve
+  const now = new Date();
+  if (!stored || stored.expiresAt < now || stored.createdAt < startOfTodayUy(now)) {
     if (stored) {
       await prisma.refreshToken.delete({ where: { id: stored.id } });
     }
@@ -127,16 +145,8 @@ export async function refreshAccessToken(refreshToken: string) {
     jti: randomUUID(),
   };
 
-  const accessToken = jwt.sign(payload, env.jwt.secret, {
-    expiresIn: env.jwt.expiresIn,
-  } as SignOptions);
-
-  // Rotación: eliminar token anterior y emitir uno nuevo
-  const newRefreshToken = jwt.sign(payload, env.jwt.refreshSecret, {
-    expiresIn: env.jwt.refreshExpiresIn,
-  } as SignOptions);
-
-  const expiresAt = new Date(Date.now() + parseDuration(env.jwt.refreshExpiresIn));
+  // Rotación: eliminar token anterior y emitir uno nuevo (que tampoco pasa de medianoche)
+  const { accessToken, refreshToken: newRefreshToken, expiresAt } = issueTokens(payload, now);
 
   await prisma.$transaction([
     prisma.refreshToken.delete({ where: { id: stored.id } }),

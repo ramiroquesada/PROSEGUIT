@@ -2,10 +2,11 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
-## [Sin publicar]
+## [2.6.0] - 2026-12-09
 
 ### Cambiado
 
+- **Las sesiones se cierran todos los días a las 00:00** (hora de Uruguay). Al día siguiente hay que volver a ingresar, así cada jornada de trabajo queda registrada en Accesos. Al cerrarse, la pantalla de ingreso avisa el motivo. Las sesiones abiertas antes de esta versión se cortan en la primera medianoche.
 - La base no admite dos préstamos activos para un mismo equipo (índice único parcial, migración `20261209000000_prestamo_activo_unico`). Se aplica sola al arrancar el backend; los duplicados heredados de v1 ya se cerraron en producción con `reparar-datos`.
 
 ## [2.5.0] - 2026-12-08

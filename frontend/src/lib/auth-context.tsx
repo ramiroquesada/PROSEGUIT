@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('user');
       queryClient.clear();
       setUser(null);
-      window.location.href = '/login';
+      window.location.href = '/login?sesion=vencida';
     }
     window.addEventListener('auth:expired', handleAuthExpired);
     return () => window.removeEventListener('auth:expired', handleAuthExpired);

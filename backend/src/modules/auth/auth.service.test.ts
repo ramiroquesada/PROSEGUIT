@@ -105,6 +105,26 @@ describe('login', () => {
     expect(mockPrisma.refreshToken.create).toHaveBeenCalledOnce();
   });
 
+  it('la sesión vence a la medianoche de Uruguay aunque falten menos de 15 minutos', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T02:50:00Z')); // 23:50 en Uruguay
+    try {
+      mockPrisma.usuario.findUnique.mockResolvedValue(activeUser);
+      mockBcrypt.compare.mockResolvedValue(true);
+      mockPrisma.refreshToken.create.mockResolvedValue({});
+
+      await login(1234, 'password123');
+
+      // access y refresh: 600 s, hasta las 00:00
+      expect(mockJwt.sign.mock.calls[0][2]).toEqual({ expiresIn: 600 });
+      expect(mockJwt.sign.mock.calls[1][2]).toEqual({ expiresIn: 600 });
+      const { expiresAt } = mockPrisma.refreshToken.create.mock.calls[0][0].data;
+      expect(expiresAt.toISOString()).toBe('2026-12-10T03:00:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lanza 401 si el usuario no existe', async () => {
     mockPrisma.usuario.findUnique.mockResolvedValue(null);
 
@@ -226,8 +246,19 @@ describe('refreshAccessToken', () => {
     id: 10,
     token: 'old-refresh-token',
     expiresAt: futureDate,
+    createdAt: new Date(),
     usuario: activeUser,
   };
+
+  it('rechaza un refresh token creado antes de la última medianoche', async () => {
+    const ayer = new Date(Date.now() - 1000 * 60 * 60 * 25);
+    mockPrisma.refreshToken.findUnique.mockResolvedValue({ ...storedToken, createdAt: ayer });
+    mockPrisma.refreshToken.delete.mockResolvedValue({});
+
+    await expect(refreshAccessToken('old-refresh-token')).rejects.toMatchObject({ statusCode: 401 });
+    expect(mockPrisma.refreshToken.delete).toHaveBeenCalledWith({ where: { id: 10 } });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
 
   it('rota el refresh token: elimina el viejo y crea uno nuevo', async () => {
     mockPrisma.refreshToken.findUnique.mockResolvedValue(storedToken);
