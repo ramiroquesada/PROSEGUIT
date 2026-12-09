@@ -42,7 +42,7 @@ vi.mock('../../utils/prisma.js', () => ({
   },
 }));
 
-import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, MAX_FOTOS_POR_EQUIPO, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
+import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, sendToDeposit, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, MAX_FOTOS_POR_EQUIPO, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
@@ -374,6 +374,65 @@ describe('setStockStage', () => {
     });
 
     await expect(setStockStage(1, { etapa: 'LISTO' }, 99)).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+// ─── sendToDeposit ───────────────────────────────────────────────────────────
+
+describe('sendToDeposit — mandar a Depósito', () => {
+  const DEPOSITO = { id: 60, nombre: 'Depósito', tipo: 'DEPOSITO' };
+  beforeEach(() => {
+    mockPrisma.oficina.findFirst.mockResolvedValue(DEPOSITO);
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+  });
+
+  it('desde una oficina: actual y asignada pasan a Depósito, EN_DEPOSITO, con historial', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, estado: 'ACTIVO', oficinaId: 7, oficinaAsignadaId: 7, oficina: { id: 7, tipo: 'OFICINA' },
+    });
+
+    await sendToDeposit(1, { motivo: 'Placa madre quemada', condicion: 'SOLO_REPUESTOS', ticket: '123' }, 99);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      oficinaId: 60, oficinaAsignadaId: 60, estado: 'EN_DEPOSITO', condicion: 'SOLO_REPUESTOS',
+      stockEtapa: null, stockDesde: null, reservadoParaId: null,
+    });
+    expect(data.historial.create).toMatchObject({
+      accion: 'TRANSFERENCIA', oficinaOrigenId: 7, oficinaDestinoId: 60, motivo: 'Placa madre quemada', ticket: '123',
+      metadata: expect.objectContaining({ paseADeposito: true, estadoAnterior: 'ACTIVO', oficinaAsignadaAnteriorId: 7 }),
+    });
+  });
+
+  it('un NUEVO en Stock deja de figurar como nuevo y sin condición no la pisa', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, estado: 'NUEVO', oficinaId: 50, oficinaAsignadaId: 50, oficina: { id: 50, tipo: 'STOCK' },
+    });
+
+    await sendToDeposit(1, { motivo: 'Llegó roto' }, 99);
+
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data.estado).toBe('EN_DEPOSITO');
+    expect(data).not.toHaveProperty('condicion');
+  });
+
+  it('rechaza si ya está en Depósito, prestado o en servicio externo', async () => {
+    for (const [estado, tipo] of [['EN_DEPOSITO', 'DEPOSITO'], ['PRESTADO', 'OFICINA'], ['EN_SERVICIO_EXTERNO', 'OFICINA']]) {
+      mockPrisma.equipo.findUnique.mockResolvedValue({
+        id: 1, estado, oficinaId: 7, oficinaAsignadaId: 7, oficina: { id: 7, tipo },
+      });
+      await expect(sendToDeposit(1, { motivo: 'x' }, 99)).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(mockPrisma.equipo.update).not.toHaveBeenCalled();
+  });
+
+  it('409 si no hay oficina de Depósito', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, estado: 'ACTIVO', oficinaId: 7, oficinaAsignadaId: 7, oficina: { id: 7, tipo: 'OFICINA' },
+    });
+    mockPrisma.oficina.findFirst.mockResolvedValue(null);
+
+    await expect(sendToDeposit(1, { motivo: 'x' }, 99)).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 

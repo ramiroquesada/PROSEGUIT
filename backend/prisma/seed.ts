@@ -38,6 +38,7 @@ async function main() {
   const oficinasSistema = [
     { nombre: 'Mantenimiento', tipo: 'MANTENIMIENTO' as const },
     { nombre: 'Stock disponible', tipo: 'STOCK' as const },
+    { nombre: 'Depósito', tipo: 'DEPOSITO' as const },
   ];
   for (const { nombre, tipo } of oficinasSistema) {
     const existe = await prisma.oficina.findFirst({ where: { tipo } });

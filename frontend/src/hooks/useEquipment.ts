@@ -184,6 +184,19 @@ export function useSendToStock() {
   });
 }
 
+export function useSendToDeposit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion }) =>
+      api.post(`/equipment/${id}/send-to-deposit`, data),
+    onSuccess: (_data, { id }) => {
+      qc.invalidateQueries({ queryKey: ['equipment'] });
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
 export function useTransferEquipment() {
   const qc = useQueryClient();
   return useMutation({

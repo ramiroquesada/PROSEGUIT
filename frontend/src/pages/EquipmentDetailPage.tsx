@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { Link, useParams, useNavigate } from 'react-router';
-import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useStockReservation } from '../hooks/useEquipment';
+import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useSendToDeposit, useStockReservation } from '../hooks/useEquipment';
 import type { Condicion } from '../lib/equipment-status';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, daysSince, getWarrantyStatus, getWarrantyDaysLeft } from '../lib/equipment-status';
 import { useEquipmentHistory } from '../hooks/useHistory';
@@ -11,7 +11,7 @@ import { useServiceProviders, useLoans, isLoanOverdue } from '../hooks/useLoans'
 import { useEquipmentLicenses, useCreateLicense, useDeleteLicense } from '../hooks/useLicenses';
 import { LICENSE_STATUS_LABEL, LICENSE_STATUS_COLOR } from '../lib/license-status';
 import { ACCION_LABEL, ACCION_COLOR } from '../lib/action-types';
-import { HandHelping, Undo2, ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket, Printer } from 'lucide-react';
+import { HandHelping, Undo2, ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket, Printer, Archive } from 'lucide-react';
 import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -20,7 +20,7 @@ import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 // ── Tipos de modal de acción ───────────────────────────────────────────────
-type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock' | 'reservar';
+type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock' | 'reservar' | 'deposito';
 
 interface ActionState {
   type: ActionType;
@@ -49,16 +49,19 @@ const ACCIONES_POR_ESTADO: Record<string, { type: ActionType; label: string; des
     { type: 'salida', label: 'SALIDA', desc: 'Enviar a su oficina asignada', variant: 'primary' },
     { type: 'transfer', label: 'Cambiar oficina asignada', desc: 'Definir adónde pertenece', variant: 'secondary' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
+    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
   ],
   ACTIVO: [
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
+    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
   ],
   EN_REPARACION: [
     { type: 'salida', label: 'SALIDA', desc: 'Enviar a su oficina asignada', variant: 'primary' },
     { type: 'transfer', label: 'Cambiar oficina asignada', desc: 'Elegir un nuevo destino', variant: 'secondary' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
     { type: 'service', label: 'Servicio Externo', desc: 'Enviar a reparación',   variant: 'warning' },
+    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
   ],
   EN_DEPOSITO: [
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
@@ -81,6 +84,7 @@ function accionesStock(etapa: string | null, reservado: boolean): AccionDef[] {
       ? { type: 'listo', label: 'Marcar como listo', desc: 'Ya se revisó, se puede entregar', variant: 'secondary' }
       : { type: 'revisar', label: 'Pasar a revisar', desc: 'Necesita revisión antes de entregar', variant: 'secondary' },
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
+    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
   ];
 }
 
@@ -96,6 +100,7 @@ const ACCION_ICON: Record<ActionType, React.ComponentType<{ size?: number }>> = 
   revisar:       PackageSearch,
   stock:         Boxes,
   reservar:      Bookmark,
+  deposito:      Archive,
 };
 
 // ── Títulos y descripciones de modal ──────────────────────────────────────
@@ -130,6 +135,13 @@ const MODAL_CONFIG: Record<ActionType, { title: string; motiLabel: string; place
     confirmLabel: 'Pasar a revisar',
     confirmVariant: 'warning',
     motivoOptional: true,
+  },
+  deposito: {
+    title: 'Mandar a depósito',
+    motiLabel: 'Motivo *',
+    placeholder: 'Ej: Placa madre quemada, no conviene repararlo',
+    confirmLabel: 'Mandar a depósito',
+    confirmVariant: 'danger',
   },
   stock: {
     title: 'Pasar a stock',
@@ -250,6 +262,7 @@ export default function EquipmentDetailPage() {
   const returnServiceMutation = useReturnFromService();
   const stockStageMutation = useSetStockStage();
   const sendToStockMutation = useSendToStock();
+  const sendToDepositMutation = useSendToDeposit();
   const reservationMutation = useStockReservation();
   const uploadImageMutation = useUploadEquipmentImage();
   const deleteImageMutation = useDeleteEquipmentImage();
@@ -283,7 +296,7 @@ export default function EquipmentDetailPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxUrl]);
 
-  const isPending = transferMutation.isPending || supportMutation.isPending || exitMutation.isPending || serviceMutation.isPending || returnServiceMutation.isPending || stockStageMutation.isPending || sendToStockMutation.isPending || reservationMutation.isPending;
+  const isPending = transferMutation.isPending || supportMutation.isPending || exitMutation.isPending || serviceMutation.isPending || returnServiceMutation.isPending || stockStageMutation.isPending || sendToStockMutation.isPending || sendToDepositMutation.isPending || reservationMutation.isPending;
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -350,7 +363,7 @@ export default function EquipmentDetailPage() {
     // Al marcar listo se confirma la condición: se sugiere la actual o Bueno.
     const condicion = type === 'listo'
       ? (equipo?.condicion ?? 'BUENO')
-      : type === 'stock' ? (equipo?.condicion ?? '') : '';
+      : type === 'stock' || type === 'deposito' ? (equipo?.condicion ?? '') : '';
     // Asignar o cambiar la reserva arranca con la oficina reservada, si hay.
     const reserva = (type === 'asignar' || type === 'reservar') && equipo?.reservadoPara
       ? {
@@ -435,6 +448,13 @@ export default function EquipmentDetailPage() {
             ...base,
             ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
           });
+          break;
+        case 'deposito':
+          await sendToDepositMutation.mutateAsync({
+            ...base,
+            ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
+          });
+          toast.success('Equipo enviado al Depósito');
           break;
         case 'salida':
           await exitMutation.mutateAsync(base);
@@ -795,7 +815,7 @@ export default function EquipmentDetailPage() {
         )}
         {estadoReal === 'EN_DEPOSITO' && (
           <div className={styles.bajaNotice}>
-            Equipo en Depósito (descarte). Si se recuperó, usá <strong>Pasar a stock</strong>.
+            Equipo en Depósito (en desuso / descarte). Si se recuperó, usá <strong>Pasar a stock</strong>.
           </div>
         )}
         {estadoReal === 'PRESTADO' && (
@@ -1006,11 +1026,18 @@ export default function EquipmentDetailPage() {
                 </div>
               )}
 
-              {(action.type === 'stock' || action.type === 'listo') && (
+              {action.type === 'deposito' && (
+                <div className={styles.entradaInfo}>
+                  El equipo pasará al <strong>Depósito</strong> (en desuso / descarte) y dejará de pertenecer a <strong>{equipo.oficinaAsignada.nombre}</strong>.
+                  {' '}Si después se recupera, se vuelve con <strong>Pasar a stock</strong>.
+                </div>
+              )}
+
+              {(action.type === 'stock' || action.type === 'listo' || action.type === 'deposito') && (
                 <div className={styles.field}>
-                  <label className={styles.label}>Condición{action.type === 'stock' ? ' (si ya la sabés)' : ''}</label>
+                  <label className={styles.label}>Condición{action.type !== 'listo' ? ' (si ya la sabés)' : ''}</label>
                   <select name="condicion" value={action.condicion} onChange={handleActionChange} className={styles.select}>
-                    {action.type === 'stock' && <option value="">Sin definir todavía</option>}
+                    {action.type !== 'listo' && <option value="">Sin definir todavía</option>}
                     {CONDICION_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </div>

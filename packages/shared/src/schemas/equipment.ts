@@ -67,6 +67,9 @@ export const sendToStockSchema = z.object({
   ticket: ticketSchema,
 });
 
+/** Mandar a Depósito (descarte / en desuso): mismos datos que pasar a stock */
+export const sendToDepositSchema = sendToStockSchema;
+
 /**
  * Texto opcional que en edición se puede borrar: `null` o "" (o sólo espacios)
  * se guardan como null; `undefined` significa "no tocar".

@@ -27,10 +27,15 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.6.0)
+## Estado actual del proyecto (diciembre 2026 · v2.7.0)
 
 > En producción: v2.6.0, **desplegada en la oficina el 09/12/2026** (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
+> v2.7.0 preparada y **pendiente de deploy**: botón "Mandar a depósito". Sólo `./scripts/deploy.sh` (la migración no hace nada en producción, donde la oficina Depósito ya existe).
 > v2.5.0 se desplegó el mismo día (commit `85cf7fb`, backup `backups/20261209T102901Z-85cf7fb/`). Tras ese deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
+
+### ✅ Completado (diciembre 9) — v2.7.0
+
+- **Mandar a depósito** — botón en la ficha (desde una oficina, Mantenimiento o Stock) que manda el equipo directo al Depósito (en desuso / descarte), sin ENTRADA → cambiar asignada → SALIDA. `POST /equipment/:id/send-to-deposit`. Depósito pasa a ser oficina única del sistema, como Mantenimiento y Stock
 
 ### ✅ Completado (diciembre 9) — v2.6.0
 
@@ -71,7 +76,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | Módulo | Endpoints principales |
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
-| `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
+| `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
 | `locations` | GET tree, POST/PUT cities/sections/offices |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
 | `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV) |
@@ -113,7 +118,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 ### ✅ Características implementadas
 - Auth completa con JWT access + refresh tokens con **rotación automática** (cada refresh emite un nuevo refresh token, invalidando el anterior). **Todas las sesiones vencen a las 00:00** (hora de Uruguay): cada día queda un login en el registro de accesos
 - Página de cambio de contraseña (`/cambiar-password`) — **redirige forzosamente** si `forcePasswordChange` es true (ProtectedRoute lo intercepta)
-- Acciones de equipos: ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina / asignar desde Stock, pasar a stock, enviar y retornar de servicio externo, préstamo. No hay "baja": el descarte es ENTRADA → asignada Depósito → SALIDA
+- Acciones de equipos: ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina / asignar desde Stock, pasar a stock, mandar a depósito (descarte), enviar y retornar de servicio externo, préstamo. No hay "baja": el descarte es **Mandar a depósito**
 - Historial completo de cada acción con motivo, ubicación origen/destino, técnico y fecha
 - Préstamos: crear por número de serie, registrar devolución
 - **Licencias de software**: gestión por equipo con estado derivado (VIGENTE, POR_VENCER, VENCIDA), búsqueda, filtros, resumen por software
@@ -146,7 +151,7 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 224 tests unitarios del backend (no requiere DB)
+npm test                 # 228 tests unitarios del backend (no requiere DB)
 cd backend && npm run test:integration  # 45 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
@@ -247,7 +252,7 @@ npm run migrate:v1 # Hace todo: extrae JSON + repara DB + aplica migraciones + i
 | `OFICINA` / `SOPORTE` | Oficinas normales (Soporte = uso del propio personal de IT) | `ACTIVO` |
 | `MANTENIMIENTO` | Ubicación temporal tras una ENTRADA | `EN_REPARACION` |
 | `STOCK` | **Disponible**: sano y listo para usarse. Oficina única "Stock disponible" | `DISPONIBLE` |
-| `DEPOSITO` | **Descarte**: carcasas, irrecuperables, a destruir. Nunca cuenta como stock | `EN_DEPOSITO` |
+| `DEPOSITO` | **Descarte / en desuso**: carcasas, irrecuperables, a destruir. Oficina única "Depósito". Nunca cuenta como stock | `EN_DEPOSITO` |
 
 ### Ciclo de vida
 
@@ -264,7 +269,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
 3. **Volver a stock** — botón **Pasar a stock** en la ficha (`POST /equipment/:id/send-to-stock`, body `{motivo, comentario?, condicion?}`), desde una oficina, Mantenimiento o Depósito. Mueve actual y asignada a Stock y registra `TRANSFERENCIA` con `metadata.paseAStock`. Queda `DISPONIBLE` y `A_REVISAR` hasta que se marque como listo (un equipo que nunca se asignó sigue `NUEVO` y `LISTO`). El camino ENTRADA → asignada "Stock disponible" → SALIDA sigue funcionando.
 4. **Etapas de stock** — `Equipo.stockEtapa` (`A_REVISAR` | `LISTO`) y `Equipo.stockDesde` (para "días en stock"). Se limpian al salir del Stock. Cambio con `PATCH /equipment/:id/stock-stage` (acepta `condicion?` al marcar listo).
 4b. **Condición** — `Equipo.condicion` (`BUENO` | `CON_DETALLES` | `SOLO_REPUESTOS`, nula = sin definir): estado físico de la unidad, independiente de la ubicación. Las altas nuevas quedan en `BUENO`. Se carga al pasar a stock, al marcar listo o desde Editar; se conserva al asignar. Labels y colores en `CONDICION_LABEL` / `CONDICION_COLOR` de `frontend/src/lib/equipment-status.ts`.
-4c. **Descartar** — no hay acción propia: ENTRADA → cambiar asignada a Depósito → SALIDA.
+4c. **Descartar** — botón **Mandar a depósito** en la ficha (`POST /equipment/:id/send-to-deposit`, body `{motivo, comentario?, ticket?, condicion?}`), desde una oficina, Mantenimiento o Stock (no si está prestado o en servicio externo). Mueve actual y asignada a la oficina Depósito, deja el estado `EN_DEPOSITO` (también si era `NUEVO`), limpia etapa y reserva de stock y registra `TRANSFERENCIA` con `metadata.paseADeposito`. Se recupera con **Pasar a stock**. El camino ENTRADA → asignada Depósito → SALIDA sigue funcionando.
 5. **"Nuevo" = nunca asignado a una oficina.** Un NUEVO que va de Stock a Mantenimiento (ENTRADA) y vuelve sigue siendo NUEVO: la ENTRADA guarda `metadata.estadoAnterior` en el historial y la SALIDA lo consulta. Si en cambio sale a una oficina, se registra `ASIGNACION`.
 6. **Equipos NUEVO previos al Stock** (en Mantenimiento, asignados a Soporte): se pasan con el script de una sola vez `backend/src/scripts/pasar-nuevos-a-stock.ts`. Vista previa por defecto, `--apply` para aplicar, `--todas-las-oficinas` para incluir otras oficinas asignadas. Excluye los que tienen uso previo en el historial (ASIGNACION, RETORNO_SOPORTE, PRESTAMO, DEVOLUCION). Transaccional e idempotente. En prod: `node dist/scripts/pasar-nuevos-a-stock.js` dentro del contenedor backend. Se corrió tras el deploy del 18/11/2026: la vista previa listó 11 equipos para Stock (asignados a Soporte) y dejó afuera 5 NUEVO ya asignados a otras oficinas (series 1366, 1389, 2157, 2177, 2178), que se resuelven a mano desde la ficha con SALIDA o Pasar a stock.
 
@@ -280,7 +285,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
 
 - `NUEVO`, `PRESTADO`, `EN_SERVICIO_EXTERNO` → se leen **directo de DB**
 - El resto se deriva del **tipo** de la oficina actual (tabla de arriba), igual en backend (`estadoPorOficina`) y frontend (`resolveEstado(eq.estado, eq.oficina.tipo)`)
-- La oficina Stock la crea la migración `20261117000100_ensure_stock_office` en bases existentes y `seed.ts` en bases nuevas
+- La oficina Stock la crea la migración `20261117000100_ensure_stock_office` en bases existentes y `seed.ts` en bases nuevas; la de Depósito, `20261209000100_ensure_deposito_office` y `seed.ts`
 
 ### Observabilidad
 
@@ -306,6 +311,8 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261208000200_insumo_stock_minimo` — `insumo.stock_minimo`
 - v2.6.0:
   - `20261209000000_prestamo_activo_unico` — índice único parcial `prestamo(equipo_id) WHERE activo`: un solo préstamo activo por equipo. Prisma no puede declararlo, así que vive sólo en la migración (no está en `schema.prisma`). Requería cerrar antes los duplicados de v1 con `reparar-datos --apply --prestamos`, que se corrió en producción el 09/12/2026
+- v2.7.0:
+  - `20261209000100_ensure_deposito_office` — crea la oficina "Depósito" (tipo `DEPOSITO`) sólo si no existe ninguna; si hay una llamada "Depósito"/"Deposito" con otro tipo, la marca. En producción no hace nada
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
 
 ---
@@ -329,7 +336,7 @@ PROSEGIT/
 │   │   └── migrations/20260322153214_init/  # Migración inicial (schema base)
 │   │   └── migrations/20260328173932_add_estado_nuevo/  # Agrega NUEVO al enum estado_equipo
 │   │   └── migrations/20260328200000_add_asignacion_accion/  # Agrega ASIGNACION al enum accion_tipo
-│   │   └── migrations/…                # 28 en total (ver "Migración DB")
+│   │   └── migrations/…                # 29 en total (ver "Migración DB")
 │   ├── prisma.config.ts               # Config Prisma 7 con adapter pg
 │   └── src/
 │       ├── index.ts                   # Punto de entrada Express

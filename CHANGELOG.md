@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.7.0] - 2026-12-09
+
+### Agregado
+
+- Botón **Mandar a depósito** en la ficha del equipo: lo pasa directo al Depósito (en desuso / descarte) desde una oficina, Mantenimiento o Stock, con motivo, condición y ticket opcionales. Ya no hace falta ENTRADA → cambiar asignada → SALIDA. Se recupera con Pasar a stock.
+- La oficina Depósito pasa a ser una oficina del sistema (como Mantenimiento y Stock): la migración `20261209000100_ensure_deposito_office` la crea sólo si no existe.
+
 ## [2.6.0] - 2026-12-09
 
 ### Cambiado

@@ -58,6 +58,17 @@ async function getStockOffice(db: Db = prisma) {
   return oficina;
 }
 
+async function getDepositOffice(db: Db = prisma) {
+  const oficina = await db.oficina.findFirst({
+    where: { tipo: 'DEPOSITO' },
+    orderBy: { id: 'asc' },
+  });
+  if (!oficina) {
+    throw new AppError(409, 'No hay una oficina de Depósito configurada');
+  }
+  return oficina;
+}
+
 /** Campos de stock al entrar físicamente a la oficina de Stock. */
 function entradaAStock(etapa: EtapaStock) {
   return { stockEtapa: etapa, stockDesde: new Date() };
@@ -821,6 +832,65 @@ export async function sendToStock(id: number, data: {
             ticket: data.ticket || null,
             metadata: {
               paseAStock: true,
+              estadoAnterior: equipo.estado,
+              oficinaAsignadaAnteriorId: equipo.oficinaAsignadaId,
+              ...(data.condicion ? { condicion: data.condicion } : {}),
+            },
+          },
+        },
+      },
+      include: {
+        tipoEquipo: true,
+        oficina: { include: { seccion: { include: { ciudad: true } } } },
+        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+      },
+    });
+  });
+}
+
+/**
+ * Pase directo a Depósito (descarte / en desuso) desde una oficina, Mantenimiento
+ * o Stock, sin pasar por ENTRADA → cambiar asignada → SALIDA. El equipo queda
+ * físicamente en Depósito y le pertenece. Se recupera con "Pasar a stock".
+ */
+export async function sendToDeposit(id: number, data: {
+  motivo: string;
+  comentario?: string;
+  ticket?: string;
+  condicion?: CondicionEquipo;
+}, usuarioId: number) {
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({
+      where: { id },
+      include: { oficina: true },
+    });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    if (equipo.oficina.tipo === 'DEPOSITO') throw new AppError(400, 'El equipo ya está en el Depósito');
+
+    const deposito = await getDepositOffice(db);
+
+    return db.equipo.update({
+      where: { id },
+      data: {
+        oficinaId: deposito.id,
+        oficinaAsignadaId: deposito.id,
+        // Explícito: un NUEVO se lee directo de la base y si no seguiría figurando como nuevo
+        estado: EstadoEquipo.EN_DEPOSITO,
+        ...SALIDA_DE_STOCK,
+        ...(data.condicion ? { condicion: data.condicion } : {}),
+        historial: {
+          create: {
+            accion: 'TRANSFERENCIA',
+            oficinaOrigenId: equipo.oficinaId,
+            oficinaDestinoId: deposito.id,
+            usuarioId,
+            motivo: data.motivo,
+            comentario: data.comentario,
+            ticket: data.ticket || null,
+            metadata: {
+              paseADeposito: true,
               estadoAnterior: equipo.estado,
               oficinaAsignadaAnteriorId: equipo.oficinaAsignadaId,
               ...(data.condicion ? { condicion: data.condicion } : {}),

@@ -44,6 +44,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `POST /equipment/:id/exit` — body: `{motivo}` — SALIDA desde Mantenimiento hacia la oficina asignada (si es Stock: DISPONIBLE + A_REVISAR)
 - `PATCH /equipment/:id/stock-stage` — body: `{etapa: 'A_REVISAR'|'LISTO', comentario?, condicion?}` — sólo equipos en Stock
 - `POST /equipment/:id/send-to-stock` — body: `{motivo, comentario?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — pase directo a Stock; 400 si ya está en Stock, prestado o en servicio externo
+- `POST /equipment/:id/send-to-deposit` — body: `{motivo, comentario?, ticket?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — manda a la oficina Depósito (EN_DEPOSITO); 400 si ya está en Depósito, prestado o en servicio externo; 409 si no hay oficina Depósito
 - `POST /equipment/:id/send-to-support` — body: `{motivo}`
 - `POST /equipment/:id/send-to-service` — body: `{servicioId, motivo}`
 - `POST /equipment/:id/decommission` — body: `{motivo}`
