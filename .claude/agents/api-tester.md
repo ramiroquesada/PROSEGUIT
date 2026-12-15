@@ -62,6 +62,8 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `PUT /locations/buildings/:id` / `DELETE /locations/buildings/:id` — (admin; 409 si tiene oficinas)
 - `POST /locations/sections` — body: `{nombre, edificioId}` (admin)
 - `PATCH /locations/sections/:id/move` — body: `{edificioId, motivo?}` (admin; registra movimiento_ubicacion SECCION)
+- `GET /locations/offices/:id/merge-preview` — qué se pasaría al unificar (admin)
+- `POST /locations/offices/:id/merge` — body: `{destinoId, motivo?}` (admin). Pasa todo a la oficina destino y borra la otra. 409 con oficinas del sistema, 400 si es la misma
 - `PUT /locations/sections/:id` — (admin)
 - `POST /locations/offices` — body: `{nombre, seccionId}` (admin)
 - `PUT /locations/offices/:id` — (admin)

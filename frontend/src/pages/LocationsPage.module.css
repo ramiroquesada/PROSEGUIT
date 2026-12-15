@@ -727,6 +727,42 @@
   }
 }
 
+/* ── Unificar oficinas ── */
+
+.mergeFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mergeCounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-xs) var(--space-md);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+
+  & strong { color: var(--color-text); }
+}
+
+.mergeWarning {
+  padding: var(--space-md);
+  background: var(--color-warning-subtle);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.primaryButton.dangerButton {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+
+  &:hover:not(:disabled) { background: var(--color-danger-hover); }
+}
+
 .moveError {
   margin: 0;
   padding: var(--space-sm) var(--space-md);

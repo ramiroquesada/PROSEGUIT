@@ -90,3 +90,17 @@ export async function moveSectionHandler(req: Request, res: Response) {
   );
   res.json(section);
 }
+
+export async function mergeOfficePreviewHandler(req: Request, res: Response) {
+  res.json(await locationsService.getOfficeMergePreview(Number(req.params.id)));
+}
+
+export async function mergeOfficeHandler(req: Request, res: Response) {
+  const result = await locationsService.mergeOffices(
+    Number(req.params.id),
+    req.body.destinoId,
+    req.user!.userId,
+    req.body.motivo,
+  );
+  res.json(result);
+}

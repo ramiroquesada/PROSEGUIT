@@ -209,4 +209,51 @@ export function useMoveSection() {
   });
 }
 
-export type { LocationTree, TreeBuilding, TreeSection, TreeOffice, OfficeMovePreview };
+// ── Unificar oficinas ─────────────────────────────────────────────────────────
+
+interface OfficeMergePreview {
+  id: number;
+  nombre: string;
+  tipo: OfficeType;
+  unificable: boolean;
+  cantidades: {
+    equipos: number;
+    equiposUbicados: number;
+    reservas: number;
+    historial: number;
+    prestamos: number;
+    funcionarios: number;
+    usuarios: number;
+    movimientosInsumo: number;
+  };
+}
+
+interface OfficeMergeResult {
+  destino: { id: number; nombre: string; seccionId: number; edificioId: number; ciudadId: number };
+  cantidades: OfficeMergePreview['cantidades'];
+}
+
+export function useOfficeMergePreview(oficinaId: number | null) {
+  return useQuery({
+    queryKey: ['office-merge-preview', oficinaId],
+    queryFn: () => api.get<OfficeMergePreview>(`/locations/offices/${oficinaId}/merge-preview`),
+    enabled: oficinaId !== null && oficinaId > 0,
+    staleTime: 0,
+  });
+}
+
+export function useMergeOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, destinoId, motivo }: { id: number; destinoId: number; motivo?: string }) =>
+      api.post<OfficeMergeResult>(`/locations/offices/${id}/merge`, { destinoId, motivo }),
+    // Cambia la oficina de equipos, historial, préstamos, usuarios e insumos: se refresca todo,
+    // menos la vista previa de la oficina borrada (daría 404)
+    onSuccess: (_data, variables) => {
+      qc.removeQueries({ queryKey: ['office-merge-preview', variables.id] });
+      return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'office-merge-preview' });
+    },
+  });
+}
+
+export type { LocationTree, TreeBuilding, TreeSection, TreeOffice, OfficeMovePreview, OfficeMergePreview };

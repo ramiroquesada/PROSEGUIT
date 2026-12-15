@@ -156,3 +156,77 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe('Ubicaciones — unificar oficinas', () => {
+  const auth = () => ['Authorization', `Bearer ${adminToken}`] as const;
+
+  it('pasa equipos e historial a la oficina que queda, borra la otra y lo registra', async () => {
+    const seccion = await api.post('/api/v1/locations/sections').set(...auth())
+      .send({ nombre: 'Unificar QA', edificioId: 1 });
+    expect(seccion.status).toBe(201);
+    const duplicada = await api.post('/api/v1/locations/offices').set(...auth())
+      .send({ nombre: 'Hacienda dup QA', seccionId: seccion.body.id });
+    const queda = await api.post('/api/v1/locations/offices').set(...auth())
+      .send({ nombre: 'Hacienda QA', seccionId: seccion.body.id });
+    expect(duplicada.status).toBe(201);
+    expect(queda.status).toBe(201);
+
+    const equipo = await api.post('/api/v1/equipment').set(...auth())
+      .send({ serie: 900_101, tipoEquipoId: 1, modelo: 'Equipo unificación' });
+    expect(equipo.status).toBe(201);
+    const asignado = await api.post(`/api/v1/equipment/${equipo.body.id}/transfer`).set(...auth())
+      .send({ oficinaDestinoId: duplicada.body.id, motivo: 'Asignación para el test' });
+    expect(asignado.status).toBe(200);
+
+    const preview = await api.get(`/api/v1/locations/offices/${duplicada.body.id}/merge-preview`).set(...auth());
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({ unificable: true, cantidades: { equipos: 1, equiposUbicados: 1 } });
+    expect(preview.body.cantidades.historial).toBeGreaterThan(0);
+
+    const res = await api.post(`/api/v1/locations/offices/${duplicada.body.id}/merge`).set(...auth())
+      .send({ destinoId: queda.body.id, motivo: 'Duplicada de v1' });
+    expect(res.status).toBe(200);
+    expect(res.body.destino).toMatchObject({ id: queda.body.id, seccionId: seccion.body.id });
+
+    expect(await prisma.oficina.findUnique({ where: { id: duplicada.body.id } })).toBeNull();
+    const eq = await prisma.equipo.findUniqueOrThrow({ where: { id: equipo.body.id } });
+    expect(eq.oficinaId).toBe(queda.body.id);
+    expect(eq.oficinaAsignadaId).toBe(queda.body.id);
+    expect(await prisma.historial.count({ where: { oficinaDestinoId: duplicada.body.id } })).toBe(0);
+    expect(await prisma.historial.count({ where: { equipoId: equipo.body.id, oficinaDestinoId: queda.body.id } })).toBeGreaterThan(0);
+
+    const audit = await prisma.movimientoUbicacion.findFirst({
+      where: { entidad: 'OFICINA', entidadId: duplicada.body.id },
+      orderBy: { id: 'desc' },
+    });
+    expect(audit).toMatchObject({ entidadNombre: 'Hacienda dup QA', cantidadEquipos: 1 });
+    expect(audit?.motivo).toContain('Unificada con «Hacienda QA»');
+    expect(audit?.motivo).toContain('Duplicada de v1');
+  });
+
+  it('no deja unificar oficinas del sistema ni una oficina consigo misma', async () => {
+    const stock = await prisma.oficina.findFirstOrThrow({ where: { tipo: 'STOCK' } });
+    const comun = await prisma.oficina.findFirstOrThrow({ where: { tipo: 'OFICINA' } });
+
+    const sistema = await api.post(`/api/v1/locations/offices/${stock.id}/merge`).set(...auth())
+      .send({ destinoId: comun.id });
+    expect(sistema.status).toBe(409);
+    const haciaSistema = await api.post(`/api/v1/locations/offices/${comun.id}/merge`).set(...auth())
+      .send({ destinoId: stock.id });
+    expect(haciaSistema.status).toBe(409);
+    const misma = await api.post(`/api/v1/locations/offices/${comun.id}/merge`).set(...auth())
+      .send({ destinoId: comun.id });
+    expect(misma.status).toBe(400);
+
+    expect(await prisma.oficina.findUnique({ where: { id: stock.id } })).not.toBeNull();
+    expect(await prisma.oficina.findUnique({ where: { id: comun.id } })).not.toBeNull();
+  });
+
+  it('sólo los admin pueden unificar', async () => {
+    const tecnicoToken = await getTecnicoToken();
+    const res = await api.post('/api/v1/locations/offices/1/merge')
+      .set('Authorization', `Bearer ${tecnicoToken}`)
+      .send({ destinoId: 2 });
+    expect(res.status).toBe(403);
+  });
+});

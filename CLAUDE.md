@@ -27,13 +27,18 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.8.1)
+## Estado actual del proyecto (diciembre 2026 · v2.9.0)
 
 > En producción: v2.8.1, **desplegada en la oficina el 15/12/2026** (desde v2.8.0, commit `3488088`; backup previo en `backups/20261215T120019Z-3488088/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 8 secciones, 1485 equipos, 5027 historial, 49 préstamos).
+> v2.9.0 preparada y **pendiente de deploy**: unificar oficinas. Sólo `./scripts/deploy.sh` (sin migraciones).
 > v2.8.0 se desplegó el 15/12/2026 (desde v2.7.0, commit `362a6ff`; backup previo en `backups/20261215T113636Z-362a6ff/` del servidor). La migración creó un edificio "General" por ciudad (Agraciada, Cardona, Mercedes) con las 7 secciones; conteos de oficinas (110), equipos (1485), historial (5027) y préstamos (49) idénticos antes y después.
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 15) — v2.9.0
+
+- **Unificar oficinas** — botón "Unificar con…" en cada oficina de Ubicaciones (admin). Pasa a la oficina que queda todo lo que apunta a la otra (equipos ubicados y asignados, reservas, historial, préstamos, funcionarios, usuarios, entregas de insumos), la borra y deja el registro en `movimiento_ubicacion` (entidad OFICINA, motivo "Unificada con «X»"). Una sola transacción; sólo oficinas OFICINA/SOPORTE. `GET /locations/offices/:id/merge-preview` y `POST /locations/offices/:id/merge` `{destinoId, motivo?}`. Diálogo en `components/locations/MergeOfficeDialog.tsx`
 
 ### ✅ Completado (diciembre 15) — v2.8.1
 
@@ -91,7 +96,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
 | `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
-| `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move |
+| `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move, GET offices/:id/merge-preview, POST offices/:id/merge (unificar) |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
 | `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV) |
 | `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
@@ -166,7 +171,7 @@ npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
 npm test                 # 241 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 47 tests de integración (base temporal; requiere npm run db:up)
+cd backend && npm run test:integration  # 50 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 

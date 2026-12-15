@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.9.0] - 2026-12-15
+
+### Agregado
+
+- **Unificar oficinas**: botón "Unificar con…" en cada oficina de Ubicaciones (sólo admin). Muestra cuántos equipos, registros de historial, préstamos, funcionarios, usuarios y entregas de insumos pasan a la oficina que queda; al confirmar pasa todo, borra la otra y lo deja registrado con su nombre. No aplica a Mantenimiento, Stock ni Depósito.
+
 ## [2.8.1] - 2026-12-15
 
 ### Cambiado

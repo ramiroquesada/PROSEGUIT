@@ -302,3 +302,130 @@ export async function moveSection(id: number, edificioId: number, usuarioId: num
     throw e;
   }
 }
+
+// ── Unificar oficinas ────────────────────────────────────────────────────────
+
+/** Sólo se unifican oficinas comunes; Mantenimiento, Stock y Depósito son únicas del sistema. */
+const TIPOS_UNIFICABLES = ['OFICINA', 'SOPORTE'] as const;
+
+const CONTEO_REFERENCIAS = {
+  equipos: true,
+  equiposAsignados: true,
+  equiposReservados: true,
+  historialOrigen: true,
+  historialDestino: true,
+  prestamos: true,
+  funcionarios: true,
+  usuarios: true,
+  movimientosInsumo: true,
+} as const;
+
+type ConteoReferencias = { [K in keyof typeof CONTEO_REFERENCIAS]: number };
+
+function resumenReferencias(c: ConteoReferencias) {
+  return {
+    equipos: c.equiposAsignados,
+    equiposUbicados: c.equipos,
+    reservas: c.equiposReservados,
+    historial: c.historialOrigen + c.historialDestino,
+    prestamos: c.prestamos,
+    funcionarios: c.funcionarios,
+    usuarios: c.usuarios,
+    movimientosInsumo: c.movimientosInsumo,
+  };
+}
+
+/** Lo que se pasaría a otra oficina si se unifica ésta (no depende del destino). */
+export async function getOfficeMergePreview(id: number) {
+  const oficina = await prisma.oficina.findUnique({
+    where: { id },
+    include: { ...RUTA_OFICINA, _count: { select: CONTEO_REFERENCIAS } },
+  });
+  if (!oficina) throw new AppError(404, 'Oficina no encontrada');
+  return {
+    id: oficina.id,
+    nombre: oficina.nombre,
+    tipo: oficina.tipo,
+    unificable: (TIPOS_UNIFICABLES as readonly string[]).includes(oficina.tipo),
+    cantidades: resumenReferencias(oficina._count),
+  };
+}
+
+/**
+ * Unifica la oficina `id` dentro de `destinoId`: todo lo que apunta a la primera (equipos,
+ * reservas, historial, préstamos, funcionarios, usuarios, entregas de insumos) pasa a la
+ * segunda, se borra la primera y queda un registro en movimiento_ubicacion con su nombre.
+ * Todo en una transacción: o se pasa todo o no cambia nada.
+ */
+export async function mergeOffices(id: number, destinoId: number, usuarioId: number, motivo?: string) {
+  if (id === destinoId) throw new AppError(400, 'Elegí una oficina distinta para unificar');
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Mismo bloqueo que "Mover oficina", en orden fijo para no trabarse entre dos unificaciones
+      for (const clave of [id, destinoId].sort((a, b) => a - b)) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(3, ${clave})::text`;
+      }
+
+      const [origen, destino] = await Promise.all([
+        tx.oficina.findUnique({ where: { id }, include: { ...RUTA_OFICINA, _count: { select: CONTEO_REFERENCIAS } } }),
+        tx.oficina.findUnique({ where: { id: destinoId }, include: RUTA_OFICINA }),
+      ]);
+      if (!origen) throw new AppError(404, 'Oficina no encontrada');
+      if (!destino) throw new AppError(404, 'Oficina destino no encontrada');
+
+      const unificable = (tipo: string) => (TIPOS_UNIFICABLES as readonly string[]).includes(tipo);
+      if (!unificable(origen.tipo) || !unificable(destino.tipo)) {
+        throw new AppError(409, 'Mantenimiento, Stock y Depósito son oficinas del sistema: no se pueden unificar');
+      }
+
+      await tx.equipo.updateMany({ where: { oficinaId: id }, data: { oficinaId: destinoId } });
+      await tx.equipo.updateMany({ where: { oficinaAsignadaId: id }, data: { oficinaAsignadaId: destinoId } });
+      await tx.equipo.updateMany({ where: { reservadoParaId: id }, data: { reservadoParaId: destinoId } });
+      await tx.historial.updateMany({ where: { oficinaOrigenId: id }, data: { oficinaOrigenId: destinoId } });
+      await tx.historial.updateMany({ where: { oficinaDestinoId: id }, data: { oficinaDestinoId: destinoId } });
+      await tx.prestamo.updateMany({ where: { oficinaDestinoId: id }, data: { oficinaDestinoId: destinoId } });
+      await tx.funcionario.updateMany({ where: { oficinaId: id }, data: { oficinaId: destinoId } });
+      await tx.usuario.updateMany({ where: { oficinaId: id }, data: { oficinaId: destinoId } });
+      await tx.movimientoInsumo.updateMany({ where: { oficinaId: id }, data: { oficinaId: destinoId } });
+
+      await tx.oficina.delete({ where: { id } });
+
+      const cantidades = resumenReferencias(origen._count);
+      const o = origen.seccion;
+      const d = destino.seccion;
+      const nota = `Unificada con «${destino.nombre}» (oficina ${destino.id})`;
+      await tx.movimientoUbicacion.create({
+        data: {
+          entidad: 'OFICINA',
+          entidadId: origen.id,
+          entidadNombre: origen.nombre,
+          origenCiudadId: o.edificio.ciudad.id,
+          origenCiudadNombre: o.edificio.ciudad.nombre,
+          origenEdificioId: o.edificio.id,
+          origenEdificioNombre: o.edificio.nombre,
+          origenSeccionId: o.id,
+          origenSeccionNombre: o.nombre,
+          destinoCiudadId: d.edificio.ciudad.id,
+          destinoCiudadNombre: d.edificio.ciudad.nombre,
+          destinoEdificioId: d.edificio.id,
+          destinoEdificioNombre: d.edificio.nombre,
+          destinoSeccionId: d.id,
+          destinoSeccionNombre: d.nombre,
+          cantidadEquipos: cantidades.equipos,
+          motivo: motivo?.trim() ? `${nota}: ${motivo.trim()}` : nota,
+          usuarioId,
+        },
+      });
+
+      return {
+        destino: { id: destino.id, nombre: destino.nombre, seccionId: d.id, edificioId: d.edificio.id, ciudadId: d.edificio.ciudad.id },
+        cantidades,
+      };
+    }, { timeout: 60_000 });
+  } catch (e: any) {
+    // Alguien asignó algo a la oficina mientras se unificaba: el borrado falla y no cambia nada
+    if (e?.code === 'P2003') throw new AppError(409, 'La oficina cambió mientras se unificaba. Probá de nuevo');
+    throw e;
+  }
+}

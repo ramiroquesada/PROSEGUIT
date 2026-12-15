@@ -11,7 +11,10 @@ import {
 } from '../hooks/useLocations';
 import type { LocationTree, TreeBuilding, TreeSection, TreeOffice } from '../hooks/useLocations';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR } from '../lib/equipment-status';
-import { Pencil, Trash2, GripVertical, Plus, X, Check, ArrowRightLeft } from 'lucide-react';
+import { Pencil, Trash2, GripVertical, Plus, X, Check, ArrowRightLeft, Merge } from 'lucide-react';
+import MergeOfficeDialog from '../components/locations/MergeOfficeDialog';
+import type { MergeResultPath } from '../components/locations/MergeOfficeDialog';
+import { useToast } from '../lib/feedback';
 import TypeBadge from '../components/ui/TypeBadge';
 import styles from './LocationsPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
@@ -77,6 +80,10 @@ export default function LocationsPage() {
   const [moveError, setMoveError] = useState('');
   const [creatingMoveSection, setCreatingMoveSection] = useState(false);
   const [moveSectionName, setMoveSectionName] = useState('');
+
+  // Unificar una oficina con otra
+  const [mergeTarget, setMergeTarget] = useState<MoveTarget | null>(null);
+  const toast = useToast();
 
   // Equipment panel
   const { data: equiposData, isLoading: loadingEquipos } = useEquipmentByOficina(selOficinaId);
@@ -171,6 +178,22 @@ export default function LocationsPage() {
     setMoveSectionName('');
     setEditing(null);
     setConfirming(null);
+  }
+
+  function startMergeOffice(id: number, nombre: string) {
+    setMergeTarget({ id, nombre });
+    setEditing(null);
+    setConfirming(null);
+  }
+
+  function handleMerged(destino: MergeResultPath) {
+    const origen = mergeTarget?.nombre;
+    setMergeTarget(null);
+    setSelCiudadId(destino.ciudadId);
+    setSelEdificioId(destino.edificioId);
+    setSelSeccionId(destino.seccionId);
+    setSelOficinaId(destino.oficinaId);
+    toast.success(`«${origen}» quedó unificada en «${destino.nombre}»`);
   }
 
   function closeMoveOffice() {
@@ -330,6 +353,16 @@ export default function LocationsPage() {
             onClick={(e) => { e.stopPropagation(); startMoveOffice(id, nombre); }}
           >
             <ArrowRightLeft size={13} />
+          </button>
+        )}
+        {type === 'oficina' && (
+          <button
+            className={styles.iconBtn}
+            title="Unificar con otra oficina"
+            aria-label={`Unificar oficina ${nombre}`}
+            onClick={(e) => { e.stopPropagation(); startMergeOffice(id, nombre); }}
+          >
+            <Merge size={13} />
           </button>
         )}
         <button
@@ -692,6 +725,15 @@ export default function LocationsPage() {
           </div>
         )}
       </div>
+
+      {mergeTarget && tree && (
+        <MergeOfficeDialog
+          oficina={mergeTarget}
+          tree={tree}
+          onClose={() => setMergeTarget(null)}
+          onMerged={handleMerged}
+        />
+      )}
 
       {moveTarget && (
         <div

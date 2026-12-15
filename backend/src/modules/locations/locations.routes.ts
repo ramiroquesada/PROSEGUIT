@@ -17,6 +17,10 @@ const moveOfficeSchema = z.object({
   seccionId: z.number().int().positive(),
   motivo: z.string().trim().max(500).optional(),
 });
+const mergeOfficeSchema = z.object({
+  destinoId: z.number().int().positive(),
+  motivo: z.string().trim().max(500).optional(),
+});
 const moveSectionSchema = z.object({
   edificioId: z.number().int().positive(),
   motivo: z.string().trim().max(500).optional(),
@@ -42,5 +46,7 @@ router.put('/offices/:id', adminOnly, validate(nameSchema), controller.updateOff
 router.delete('/offices/:id', adminOnly, controller.deleteOfficeHandler);
 router.get('/offices/:id/move-preview', adminOnly, controller.moveOfficePreviewHandler);
 router.patch('/offices/:id/move', adminOnly, validate(moveOfficeSchema), controller.moveOfficeHandler);
+router.get('/offices/:id/merge-preview', adminOnly, controller.mergeOfficePreviewHandler);
+router.post('/offices/:id/merge', adminOnly, validate(mergeOfficeSchema), controller.mergeOfficeHandler);
 
 export default router;
