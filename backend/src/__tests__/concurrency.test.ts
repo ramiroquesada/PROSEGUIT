@@ -20,7 +20,7 @@ describe('Concurrency — Race condition en préstamos', () => {
 
     const treeRes = await api.get('/api/v1/locations/tree').set('Authorization', `Bearer ${adminToken}`);
     for (const ciudad of (treeRes.body || [])) {
-      for (const seccion of (ciudad.secciones || [])) {
+      for (const seccion of (ciudad.edificios || []).flatMap((e: any) => e.secciones)) {
         for (const oficina of (seccion.oficinas || [])) {
           if (oficina.tipo === 'SOPORTE' && !oficinaSoporteId) oficinaSoporteId = oficina.id;
           else if (oficina.tipo === 'OFICINA' && !oficinaDestinoId) oficinaDestinoId = oficina.id;

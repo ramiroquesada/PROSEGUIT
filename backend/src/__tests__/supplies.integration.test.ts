@@ -18,7 +18,7 @@ describe('Insumos — catálogo y movimientos', () => {
 
   beforeAll(async () => {
     const tree = await api.get('/api/v1/locations/tree').set(auth());
-    for (const c of tree.body) for (const s of c.secciones ?? []) for (const o of s.oficinas ?? []) {
+    for (const c of tree.body) for (const s of (c.edificios ?? []).flatMap((e: any) => e.secciones)) for (const o of s.oficinas ?? []) {
       if (o.tipo === 'OFICINA' && !oficinaId) oficinaId = o.id;
     }
   });

@@ -25,7 +25,7 @@ describe('Equipment Integration — Flujo completo', () => {
     }
 
     for (const ciudad of treeRes.body) {
-      for (const seccion of (ciudad.secciones || [])) {
+      for (const seccion of (ciudad.edificios || []).flatMap((e: any) => e.secciones)) {
         for (const oficina of (seccion.oficinas || [])) {
           if (oficina.tipo === 'SOPORTE' && !oficinaSoporteId) oficinaSoporteId = oficina.id;
           else if (oficina.tipo === 'MANTENIMIENTO' && !oficinaMantenimientoId) oficinaMantenimientoId = oficina.id;

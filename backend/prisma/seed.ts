@@ -18,11 +18,18 @@ async function main() {
     create: { nombre: 'Mercedes' },
   });
 
+  // Edificio (lugar físico) por defecto
+  const edificio = await prisma.edificio.upsert({
+    where: { nombre_ciudadId: { nombre: 'General', ciudadId: mercedes.id } },
+    update: {},
+    create: { nombre: 'General', ciudadId: mercedes.id },
+  });
+
   // Sección Informática
   const informatica = await prisma.seccion.upsert({
-    where: { nombre_ciudadId: { nombre: 'Informatica', ciudadId: mercedes.id } },
+    where: { nombre_edificioId: { nombre: 'Informatica', edificioId: edificio.id } },
     update: {},
-    create: { nombre: 'Informatica', ciudadId: mercedes.id },
+    create: { nombre: 'Informatica', edificioId: edificio.id },
   });
 
   // Oficina Informática General

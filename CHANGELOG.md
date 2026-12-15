@@ -2,6 +2,18 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.8.0] - 2026-12-15
+
+### Agregado
+
+- **Edificio** (lugar físico) entre Ciudad y Sección: las ubicaciones pasan a ser `Ciudad › Edificio › Sección › Oficina` (por ejemplo `Mercedes › Intendencia › Informática › Soporte` o `Mercedes › Corralón › Arquitectura › Oficina Arquitectura Corralón`). Se ve en Ubicaciones (cuatro columnas), en el selector de oficina, en los filtros y la exportación de Equipos, en la ficha, la hoja de entrega y la búsqueda Ctrl+K.
+- Mover una sección a otro edificio (arrastrándola) queda registrado, igual que mover una oficina.
+- Script `reorganizar-ubicaciones` para ordenar las oficinas por planilla: se exporta, se completa en Excel y se aplica con vista previa.
+
+### Cambiado
+
+- La migración `20261215000000_add_edificio` crea un edificio "General" en cada ciudad y le cuelga las secciones existentes. No cambia oficinas, equipos ni historial.
+
 ## [2.7.0] - 2026-12-09
 
 ### Agregado

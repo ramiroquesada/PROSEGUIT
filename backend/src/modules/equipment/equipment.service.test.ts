@@ -128,7 +128,7 @@ describe('sendToSupport', () => {
       id: 1, serie: 100, oficinaId: 5, oficinaAsignadaId: 5, estado: 'ACTIVO',
       oficina: { id: 5, tipo: 'OFICINA' },
     });
-    mockPrisma.equipo.update.mockResolvedValue({ id: 1, tipoEquipo: {}, oficina: { seccion: { ciudad: {} } } });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1, tipoEquipo: {}, oficina: { seccion: { edificio: { ciudad: {} } } } });
 
     await sendToSupport(1, { motivo: 'No enciende' }, 99);
 
@@ -706,7 +706,7 @@ describe('createEquipment — campos de ciclo de vida', () => {
     mockPrisma.equipo.create.mockResolvedValue({
       id: 1,
       tipoEquipo: { id: 1, nombre: 'PC' },
-      oficina: { id: 1, nombre: 'Soporte', seccion: { ciudad: {} } },
+      oficina: { id: 1, nombre: 'Soporte', seccion: { edificio: { ciudad: {} } } },
     });
 
     await createEquipment(
@@ -734,7 +734,7 @@ describe('createEquipment — campos de ciclo de vida', () => {
     mockPrisma.equipo.create.mockResolvedValue({
       id: 2,
       tipoEquipo: { id: 1, nombre: 'PC' },
-      oficina: { id: 1, nombre: 'Soporte', seccion: { ciudad: {} } },
+      oficina: { id: 1, nombre: 'Soporte', seccion: { edificio: { ciudad: {} } } },
     });
 
     await createEquipment({ serie: 1000, tipoEquipoId: 1 }, 1);
@@ -885,7 +885,7 @@ describe('updateEquipment — templateId validation', () => {
       precioCompra: null,
       observacion: null,
       especificaciones: null,
-      oficina: { id: 1, nombre: 'Soporte', seccion: { ciudad: {} } },
+      oficina: { id: 1, nombre: 'Soporte', seccion: { edificio: { ciudad: {} } } },
     } as any);
 
     mockPrisma.modeloTemplate.findUnique.mockResolvedValueOnce({

@@ -10,6 +10,7 @@ interface EquipmentFilters {
   tipoEquipoId?: number;
   estado?: string;
   ciudadId?: number;
+  edificioId?: number;
   seccionId?: number;
   oficinaId?: number;
   search?: string;
@@ -33,6 +34,7 @@ export function useEquipmentList(filters: EquipmentFilters = {}) {
   if (filters.tipoEquipoId) params.set('tipoEquipoId', String(filters.tipoEquipoId));
   if (filters.estado)       params.set('estado', filters.estado);
   if (filters.ciudadId)     params.set('ciudadId', String(filters.ciudadId));
+  if (filters.edificioId)   params.set('edificioId', String(filters.edificioId));
   if (filters.seccionId)    params.set('seccionId', String(filters.seccionId));
   if (filters.oficinaId)    params.set('oficinaId', String(filters.oficinaId));
   if (filters.search)       params.set('search', filters.search);
@@ -91,7 +93,7 @@ interface Equipment {
     seccion: {
       id: number;
       nombre: string;
-      ciudad: { id: number; nombre: string };
+      edificio: { id: number; nombre: string; ciudad: { id: number; nombre: string } };
     };
   };
   oficinaAsignada: {
@@ -101,14 +103,14 @@ interface Equipment {
     seccion: {
       id: number;
       nombre: string;
-      ciudad: { id: number; nombre: string };
+      edificio: { id: number; nombre: string; ciudad: { id: number; nombre: string } };
     };
   };
   template: { id: number; nombre: string; marca?: string | null; especificaciones?: Record<string, unknown> | null } | null;
   stockEtapa: StockEtapa | null;
   stockDesde: string | null;
   condicion: Condicion | null;
-  reservadoPara: { id: number; nombre: string; seccion: { id: number; nombre: string; ciudadId: number } } | null;
+  reservadoPara: { id: number; nombre: string; seccion: { id: number; nombre: string; edificioId: number; edificio: { ciudadId: number } } } | null;
   reservadoNota: string | null;
   reservadoDesde: string | null;
   createdAt: string;

@@ -12,6 +12,7 @@ interface EquipmentFilters {
   estado?: string;
   oficinaId?: number;
   ciudadId?: number;
+  edificioId?: number;
   seccionId?: number;
   search?: string;
   sortBy?: 'serie' | 'modelo' | 'tipo';
@@ -39,7 +40,7 @@ export async function withEquipmentLock<T>(equipoId: number, fn: (db: Db) => Pro
 async function getMaintenanceOffice(db: Db = prisma) {
   const oficina = await db.oficina.findFirst({
     where: { tipo: 'MANTENIMIENTO' },
-    include: { seccion: { include: { ciudad: true } } },
+    include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
   });
   if (!oficina) {
     throw new AppError(409, 'No hay una oficina de Mantenimiento configurada');
@@ -50,7 +51,7 @@ async function getMaintenanceOffice(db: Db = prisma) {
 async function getStockOffice(db: Db = prisma) {
   const oficina = await db.oficina.findFirst({
     where: { tipo: 'STOCK' },
-    include: { seccion: { include: { ciudad: true } } },
+    include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
   });
   if (!oficina) {
     throw new AppError(409, 'No hay una oficina de Stock configurada');
@@ -114,8 +115,10 @@ export async function listEquipment(pagination: PaginationParams, filters: Equip
     }
   } else if (filters.seccionId) {
     andConditions.push({ oficinaAsignada: { seccionId: filters.seccionId } });
+  } else if (filters.edificioId) {
+    andConditions.push({ oficinaAsignada: { seccion: { edificioId: filters.edificioId } } });
   } else if (filters.ciudadId) {
-    andConditions.push({ oficinaAsignada: { seccion: { ciudadId: filters.ciudadId } } });
+    andConditions.push({ oficinaAsignada: { seccion: { edificio: { ciudadId: filters.ciudadId } } } });
   }
 
   // Filtro de estado
@@ -165,7 +168,8 @@ export async function listEquipment(pagination: PaginationParams, filters: Equip
       { tipoEquipo:  { nombre: { contains: filters.search, mode: 'insensitive' } } },
       { oficina:     { nombre: { contains: filters.search, mode: 'insensitive' } } },
       { oficina:     { seccion: { nombre: { contains: filters.search, mode: 'insensitive' } } } },
-      { oficina:     { seccion: { ciudad: { nombre: { contains: filters.search, mode: 'insensitive' } } } } },
+      { oficina:     { seccion: { edificio: { nombre: { contains: filters.search, mode: 'insensitive' } } } } },
+      { oficina:     { seccion: { edificio: { ciudad: { nombre: { contains: filters.search, mode: 'insensitive' } } } } } },
       { oficinaAsignada: { nombre: { contains: filters.search, mode: 'insensitive' } } },
       ...(Number.isInteger(searchNum) && searchNum > 0 ? [{ serie: searchNum }] : []),
     ];
@@ -189,13 +193,11 @@ export async function listEquipment(pagination: PaginationParams, filters: Equip
         tipoEquipo: true,
         oficina: {
           include: {
-            seccion: {
-              include: { ciudad: true },
-            },
+            seccion: { include: { edificio: { include: { ciudad: true } } } },
           },
         },
         oficinaAsignada: {
-          include: { seccion: { include: { ciudad: true } } },
+          include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
         },
         template: true,
       },
@@ -216,20 +218,16 @@ export async function getEquipmentById(id: number) {
       tipoEquipo: true,
       oficina: {
         include: {
-          seccion: {
-            include: { ciudad: true },
-          },
+          seccion: { include: { edificio: { include: { ciudad: true } } } },
         },
       },
       oficinaAsignada: {
         include: {
-          seccion: {
-            include: { ciudad: true },
-          },
+          seccion: { include: { edificio: { include: { ciudad: true } } } },
         },
       },
       template: true,
-      reservadoPara: { select: { id: true, nombre: true, seccion: { select: { id: true, nombre: true, ciudadId: true } } } },
+      reservadoPara: { select: { id: true, nombre: true, seccion: { select: { id: true, nombre: true, edificioId: true, edificio: { select: { ciudadId: true } } } } } },
       imagenes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
       // El historial no va acá: la ficha lo pide aparte (GET /history/equipment/:id)
     },
@@ -499,10 +497,10 @@ export async function transferEquipment(id: number, data: {
       include: {
         tipoEquipo: true,
         oficina: {
-          include: { seccion: { include: { ciudad: true } } },
+          include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
         },
         oficinaAsignada: {
-          include: { seccion: { include: { ciudad: true } } },
+          include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
         },
       },
     });
@@ -556,8 +554,8 @@ async function assignFromStock(
     },
     include: {
       tipoEquipo: true,
-      oficina: { include: { seccion: { include: { ciudad: true } } } },
-      oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+      oficina: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
+      oficinaAsignada: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
     },
   });
 }
@@ -605,10 +603,10 @@ export async function sendToSupport(id: number, data: {
       include: {
         tipoEquipo: true,
         oficina: {
-          include: { seccion: { include: { ciudad: true } } },
+          include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
         },
         oficinaAsignada: {
-          include: { seccion: { include: { ciudad: true } } },
+          include: { seccion: { include: { edificio: { include: { ciudad: true } } } } },
         },
       },
     });
@@ -672,8 +670,8 @@ export async function exitEquipment(id: number, data: {
       },
       include: {
         tipoEquipo: true,
-        oficina: { include: { seccion: { include: { ciudad: true } } } },
-        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+        oficina: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
+        oficinaAsignada: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
       },
     });
 
@@ -841,8 +839,8 @@ export async function sendToStock(id: number, data: {
       },
       include: {
         tipoEquipo: true,
-        oficina: { include: { seccion: { include: { ciudad: true } } } },
-        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+        oficina: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
+        oficinaAsignada: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
       },
     });
   });
@@ -900,8 +898,8 @@ export async function sendToDeposit(id: number, data: {
       },
       include: {
         tipoEquipo: true,
-        oficina: { include: { seccion: { include: { ciudad: true } } } },
-        oficinaAsignada: { include: { seccion: { include: { ciudad: true } } } },
+        oficina: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
+        oficinaAsignada: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
       },
     });
   });

@@ -13,7 +13,7 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
     const sourceSection = await api
       .post('/api/v1/locations/sections')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ nombre: 'Origen QA', ciudadId: 1 });
+      .send({ nombre: 'Origen QA', edificioId: 1 });
     expect(sourceSection.status).toBe(201);
 
     const office = await api
@@ -28,10 +28,16 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
       .send({ nombre: 'Dolores QA' });
     expect(destinationCity.status).toBe(201);
 
+    const destinationBuilding = await api
+      .post('/api/v1/locations/buildings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ nombre: 'Corralón QA', ciudadId: destinationCity.body.id });
+    expect(destinationBuilding.status).toBe(201);
+
     const destinationSection = await api
       .post('/api/v1/locations/sections')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ nombre: 'Administración QA', ciudadId: destinationCity.body.id });
+      .send({ nombre: 'Administración QA', edificioId: destinationBuilding.body.id });
     expect(destinationSection.status).toBe(201);
 
     const equipment = await api
@@ -60,6 +66,7 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
       cantidadEquipos: 1,
       ubicacionActual: {
         ciudadNombre: 'Mercedes QA',
+        edificioNombre: 'Intendencia QA',
         seccionNombre: 'Origen QA',
       },
     });
@@ -80,8 +87,10 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
       entidad: 'OFICINA',
       entidadId: office.body.id,
       origenCiudadNombre: 'Mercedes QA',
+      origenEdificioNombre: 'Intendencia QA',
       origenSeccionNombre: 'Origen QA',
       destinoCiudadNombre: 'Dolores QA',
+      destinoEdificioNombre: 'Corralón QA',
       destinoSeccionNombre: 'Administración QA',
       cantidadEquipos: 1,
       motivo: 'Reorganización inicial de la jerarquía',
@@ -96,6 +105,46 @@ describe('Ubicaciones — movimiento de oficina entre ciudades', () => {
     });
     expect(audit?.usuario.ficha).toBe(9999);
     expect(audit?.cantidadEquipos).toBe(1);
+  });
+
+  it('mueve una sección con sus oficinas a otro edificio y lo registra', async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const building = await api.post('/api/v1/locations/buildings').set(auth)
+      .send({ nombre: 'Hacienda QA', ciudadId: 1 });
+    expect(building.status).toBe(201);
+
+    const section = await api.post('/api/v1/locations/sections').set(auth)
+      .send({ nombre: 'Compras QA', edificioId: 1 });
+    expect(section.status).toBe(201);
+    const office = await api.post('/api/v1/locations/offices').set(auth)
+      .send({ nombre: 'Mesa de compras QA', seccionId: section.body.id });
+    expect(office.status).toBe(201);
+
+    const moved = await api.patch(`/api/v1/locations/sections/${section.body.id}/move`).set(auth)
+      .send({ edificioId: building.body.id, motivo: 'Está en el edificio de Hacienda' });
+    expect(moved.status).toBe(200);
+    expect(moved.body.edificioId).toBe(building.body.id);
+
+    const tree = await api.get('/api/v1/locations/tree').set(auth);
+    const hacienda = tree.body
+      .flatMap((c: any) => c.edificios)
+      .find((e: any) => e.id === building.body.id);
+    expect(hacienda.secciones[0].oficinas[0].id).toBe(office.body.id);
+
+    const audit = await prisma.movimientoUbicacion.findFirst({
+      where: { entidad: 'SECCION', entidadId: section.body.id },
+    });
+    expect(audit).toMatchObject({
+      origenEdificioNombre: 'Intendencia QA',
+      destinoEdificioNombre: 'Hacienda QA',
+      motivo: 'Está en el edificio de Hacienda',
+    });
+  });
+
+  it('no deja borrar un edificio que tiene oficinas', async () => {
+    const response = await api.delete('/api/v1/locations/buildings/1')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(response.status).toBe(409);
   });
 
   it('impide que un técnico consulte el movimiento administrativo', async () => {

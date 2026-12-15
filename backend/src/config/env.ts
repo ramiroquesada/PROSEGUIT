@@ -2,7 +2,8 @@ import dotenv from 'dotenv';
 import { resolve } from 'path';
 import { z } from 'zod';
 
-dotenv.config({ path: resolve(import.meta.dirname, '../../.env') });
+// quiet: el aviso de dotenv sale por stdout y ensuciaría la salida de los scripts (ej. --exportar > planilla.csv)
+dotenv.config({ path: resolve(import.meta.dirname, '../../.env'), quiet: true });
 
 const durationSchema = z.string().regex(/^\d+[smhd]$/, 'debe usar un formato como 15m o 7d');
 

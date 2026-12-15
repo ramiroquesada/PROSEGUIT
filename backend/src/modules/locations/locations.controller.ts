@@ -11,8 +11,13 @@ export async function createCityHandler(req: Request, res: Response) {
   res.status(201).json(city);
 }
 
+export async function createBuildingHandler(req: Request, res: Response) {
+  const building = await locationsService.createBuilding(req.body.nombre, req.body.ciudadId);
+  res.status(201).json(building);
+}
+
 export async function createSectionHandler(req: Request, res: Response) {
-  const section = await locationsService.createSection(req.body.nombre, req.body.ciudadId);
+  const section = await locationsService.createSection(req.body.nombre, req.body.edificioId);
   res.status(201).json(section);
 }
 
@@ -24,6 +29,11 @@ export async function createOfficeHandler(req: Request, res: Response) {
 export async function updateCityHandler(req: Request, res: Response) {
   const city = await locationsService.updateCity(Number(req.params.id), req.body.nombre);
   res.json(city);
+}
+
+export async function updateBuildingHandler(req: Request, res: Response) {
+  const building = await locationsService.updateBuilding(Number(req.params.id), req.body.nombre);
+  res.json(building);
 }
 
 export async function updateSectionHandler(req: Request, res: Response) {
@@ -38,6 +48,11 @@ export async function updateOfficeHandler(req: Request, res: Response) {
 
 export async function deleteCityHandler(req: Request, res: Response) {
   await locationsService.deleteCity(Number(req.params.id));
+  res.status(204).end();
+}
+
+export async function deleteBuildingHandler(req: Request, res: Response) {
+  await locationsService.deleteBuilding(Number(req.params.id));
   res.status(204).end();
 }
 
@@ -67,6 +82,11 @@ export async function moveOfficeHandler(req: Request, res: Response) {
 }
 
 export async function moveSectionHandler(req: Request, res: Response) {
-  const section = await locationsService.moveSection(Number(req.params.id), req.body.ciudadId);
+  const section = await locationsService.moveSection(
+    Number(req.params.id),
+    req.body.edificioId,
+    req.user!.userId,
+    req.body.motivo,
+  );
   res.json(section);
 }

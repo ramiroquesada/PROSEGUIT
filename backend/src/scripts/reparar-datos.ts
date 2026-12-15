@@ -61,6 +61,11 @@ const CAMPOS_TEXTO: CampoTexto[] = [
     escribir: (db, id, valor) => db.ciudad.update({ where: { id }, data: { nombre: valor } }),
   },
   {
+    tabla: 'edificio', campo: 'nombre',
+    leer: async (db) => (await db.edificio.findMany({ select: { id: true, nombre: true } })).map((r) => ({ id: r.id, valor: r.nombre })),
+    escribir: (db, id, valor) => db.edificio.update({ where: { id }, data: { nombre: valor } }),
+  },
+  {
     tabla: 'seccion', campo: 'nombre',
     leer: async (db) => (await db.seccion.findMany({ select: { id: true, nombre: true } })).map((r) => ({ id: r.id, valor: r.nombre })),
     escribir: (db, id, valor) => db.seccion.update({ where: { id }, data: { nombre: valor } }),

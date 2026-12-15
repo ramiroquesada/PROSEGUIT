@@ -48,6 +48,7 @@ export default function EquipmentListPage() {
   const estado     = searchParams.get('estado') ?? '';
   const tipoEquipoId = searchParams.get('tipo')    ? Number(searchParams.get('tipo'))    : undefined;
   const ciudadId     = searchParams.get('ciudad')  ? Number(searchParams.get('ciudad'))  : undefined;
+  const edificioId   = searchParams.get('edificio') ? Number(searchParams.get('edificio')) : undefined;
   const seccionId    = searchParams.get('seccion') ? Number(searchParams.get('seccion')) : undefined;
   const oficinaId    = searchParams.get('oficina') ? Number(searchParams.get('oficina')) : undefined;
   const page         = Number(searchParams.get('page')  ?? '1');
@@ -96,6 +97,7 @@ export default function EquipmentListPage() {
     estado: estado || undefined,
     tipoEquipoId,
     ciudadId,
+    edificioId,
     seccionId,
     oficinaId,
     sortBy: sortCol,
@@ -106,7 +108,8 @@ export default function EquipmentListPage() {
   const { data: locations } = useLocationTree();
 
   const ciudadSel  = locations?.find((c) => c.id === ciudadId);
-  const seccionSel = ciudadSel?.secciones.find((s) => s.id === seccionId);
+  const edificioSel = ciudadSel?.edificios.find((e) => e.id === edificioId);
+  const seccionSel = edificioSel?.secciones.find((s) => s.id === seccionId);
 
   // Restaurar scroll cuando el fetch termina
   useEffect(() => {
@@ -141,8 +144,9 @@ export default function EquipmentListPage() {
     estado       && { key: 'estado',  label: `Estado: ${STATUS_OPTIONS.find((o) => o.value === estado)?.label}`,           clear: () => handleFilterChange({ estado: undefined }) },
     tipoEquipoId && { key: 'tipo',    label: `Tipo: ${types?.find((t) => t.id === tipoEquipoId)?.nombre}`,                 clear: () => handleFilterChange({ tipo: undefined }) },
     oficinaId    && { key: 'oficina', label: `Oficina: ${seccionSel?.oficinas.find((o) => o.id === oficinaId)?.nombre}`,   clear: () => handleFilterChange({ oficina: undefined }) },
-    !oficinaId && seccionId && { key: 'seccion', label: `Sección: ${ciudadSel?.secciones.find((s) => s.id === seccionId)?.nombre}`, clear: () => handleFilterChange({ seccion: undefined, oficina: undefined }) },
-    !seccionId && ciudadId  && { key: 'ciudad',  label: `Ciudad: ${locations?.find((c) => c.id === ciudadId)?.nombre}`,   clear: () => handleFilterChange({ ciudad: undefined, seccion: undefined, oficina: undefined }) },
+    !oficinaId && seccionId && { key: 'seccion', label: `Sección: ${seccionSel?.nombre}`, clear: () => handleFilterChange({ seccion: undefined, oficina: undefined }) },
+    !seccionId && edificioId && { key: 'edificio', label: `Edificio: ${edificioSel?.nombre}`, clear: () => handleFilterChange({ edificio: undefined, seccion: undefined, oficina: undefined }) },
+    !edificioId && ciudadId  && { key: 'ciudad',  label: `Ciudad: ${ciudadSel?.nombre}`,   clear: () => handleFilterChange({ ciudad: undefined, edificio: undefined, seccion: undefined, oficina: undefined }) },
   ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
 
   const total      = data?.pagination.total ?? 0;
@@ -234,7 +238,7 @@ export default function EquipmentListPage() {
           <div className={styles.addButtons}>
             <ExportButton
               fileName="equipos.csv"
-              endpoint={`/equipment/export${toQuery({ search, estado, tipoEquipoId, ciudadId, seccionId, oficinaId, sortBy: sortCol, sortDir })}`}
+              endpoint={`/equipment/export${toQuery({ search, estado, tipoEquipoId, ciudadId, edificioId, seccionId, oficinaId, sortBy: sortCol, sortDir })}`}
             />
             <button className={styles.addBtn} onClick={() => navigate('/equipos/nuevo')}>
               <Plus size={16} />
@@ -255,7 +259,7 @@ export default function EquipmentListPage() {
 
           <select
             value={ciudadId ?? ''}
-            onChange={(e) => handleFilterChange({ ciudad: e.target.value || undefined, seccion: undefined, oficina: undefined })}
+            onChange={(e) => handleFilterChange({ ciudad: e.target.value || undefined, edificio: undefined, seccion: undefined, oficina: undefined })}
             className={styles.select}
           >
             <option value="">Todas las ciudades</option>
@@ -264,12 +268,23 @@ export default function EquipmentListPage() {
 
           {ciudadId && (
             <select
+              value={edificioId ?? ''}
+              onChange={(e) => handleFilterChange({ edificio: e.target.value || undefined, seccion: undefined, oficina: undefined })}
+              className={styles.select}
+            >
+              <option value="">Todos los edificios</option>
+              {ciudadSel?.edificios.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+            </select>
+          )}
+
+          {edificioId && (
+            <select
               value={seccionId ?? ''}
               onChange={(e) => handleFilterChange({ seccion: e.target.value || undefined, oficina: undefined })}
               className={styles.select}
             >
               <option value="">Todas las secciones</option>
-              {ciudadSel?.secciones.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+              {edificioSel?.secciones.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
             </select>
           )}
 
@@ -354,7 +369,7 @@ export default function EquipmentListPage() {
                       <td>{eq.modelo?.trim() || eq.template?.nombre || '—'}</td>
                       <td>
                         <div className={styles.location}>
-                          <span className={styles.locationCity}>{eq.oficina.seccion.ciudad.nombre}</span>
+                          <span className={styles.locationCity}>{eq.oficina.seccion.edificio.ciudad.nombre} · {eq.oficina.seccion.edificio.nombre}</span>
                           <span className={styles.locationOffice}>{eq.oficina.nombre}</span>
                           {eq.oficina.id !== eq.oficinaAsignada.id && (
                             <span className={styles.locationAssigned}>Asignado: {eq.oficinaAsignada.nombre}</span>

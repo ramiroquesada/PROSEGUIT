@@ -70,7 +70,7 @@ export async function auditData(db: PrismaClient = prisma) {
             seccion: {
               select: {
                 nombre: true,
-                ciudad: { select: { nombre: true } },
+                edificio: { select: { nombre: true, ciudad: { select: { nombre: true } } } },
               },
             },
           },
@@ -93,16 +93,22 @@ export async function auditData(db: PrismaClient = prisma) {
       select: {
         id: true,
         nombre: true,
-        secciones: {
+        edificios: {
           select: {
             id: true,
             nombre: true,
-            oficinas: {
+            secciones: {
               select: {
                 id: true,
                 nombre: true,
-                tipo: true,
-                _count: { select: { equipos: true, equiposAsignados: true } },
+                oficinas: {
+                  select: {
+                    id: true,
+                    nombre: true,
+                    tipo: true,
+                    _count: { select: { equipos: true, equiposAsignados: true } },
+                  },
+                },
               },
             },
           },
@@ -215,20 +221,25 @@ export async function auditData(db: PrismaClient = prisma) {
     .filter((item) => item._count.historial === 0)
     .map((item) => ({ equipoId: item.id, serie: item.serie }));
 
+  const buildings = cities.flatMap((city) => city.edificios.map((building) => ({ city, building })));
+  const sections = buildings.flatMap(({ city, building }) =>
+    building.secciones.map((section) => ({ city, building, section })));
+
   const citiesWithoutSections = cities
-    .filter((city) => city.secciones.length === 0)
+    .filter((city) => city.edificios.every((building) => building.secciones.length === 0))
     .map((city) => ({ ciudadId: city.id, ciudad: city.nombre }));
 
-  const sectionsWithoutOffices = cities.flatMap((city) => city.secciones
-    .filter((section) => section.oficinas.length === 0)
-    .map((section) => ({
+  const sectionsWithoutOffices = sections
+    .filter(({ section }) => section.oficinas.length === 0)
+    .map(({ city, building, section }) => ({
       ciudadId: city.id,
       ciudad: city.nombre,
+      edificio: building.nombre,
       seccionId: section.id,
       seccion: section.nombre,
-    })));
+    }));
 
-  const officesWithoutEquipment = cities.flatMap((city) => city.secciones.flatMap((section) =>
+  const officesWithoutEquipment = sections.flatMap(({ city, building, section }) =>
     section.oficinas
       .filter((office) => (
         office.tipo === 'MANTENIMIENTO'
@@ -237,12 +248,13 @@ export async function auditData(db: PrismaClient = prisma) {
       ))
       .map((office) => ({
         ciudad: city.nombre,
+        edificio: building.nombre,
         seccion: section.nombre,
         oficinaId: office.id,
         oficina: office.nombre,
         tipo: office.tipo,
       }))
-  ));
+  );
 
   const usersWithoutForcedChange = activeUsers
     .filter((user) => !user.forcePasswordChange)
@@ -272,11 +284,9 @@ export async function auditData(db: PrismaClient = prisma) {
     totals: {
       users: activeUsers.length,
       cities: cities.length,
-      sections: cities.reduce((total, city) => total + city.secciones.length, 0),
-      offices: cities.reduce(
-        (total, city) => total + city.secciones.reduce((subtotal, section) => subtotal + section.oficinas.length, 0),
-        0
-      ),
+      buildings: buildings.length,
+      sections: sections.length,
+      offices: sections.reduce((total, { section }) => total + section.oficinas.length, 0),
       equipment: equipment.length,
       loans: loans.length,
     },
@@ -294,7 +304,7 @@ function printHumanReport(report: Awaited<ReturnType<typeof auditData>>) {
   console.log(`Generada: ${report.generatedAt}`);
   console.log(
     `Totales: ${report.totals.equipment} equipos, ${report.totals.loans} préstamos, `
-    + `${report.totals.cities} ciudades, ${report.totals.sections} secciones, ${report.totals.offices} oficinas`
+    + `${report.totals.cities} ciudades, ${report.totals.buildings} edificios, ${report.totals.sections} secciones, ${report.totals.offices} oficinas`
   );
   console.log('');
 

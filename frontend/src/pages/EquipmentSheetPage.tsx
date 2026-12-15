@@ -5,6 +5,7 @@ import { useEquipmentDetail } from '../hooks/useEquipment';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../lib/auth-context';
 import { CONDICION_LABEL } from '../lib/equipment-status';
+import { officePath } from '../lib/location-path';
 import styles from './EquipmentSheetPage.module.css';
 
 /** Oficinas que no son un destino real de entrega (el equipo está "de paso"). */
@@ -39,7 +40,7 @@ export default function EquipmentSheetPage() {
 
   const asignada = eq?.oficinaAsignada;
   const destinoInicial = asignada && !SIN_DESTINO.has(asignada.tipo)
-    ? `${asignada.seccion.ciudad.nombre} · ${asignada.seccion.nombre} · ${asignada.nombre}`
+    ? officePath(asignada, ' · ')
     : '';
 
   const [destino, setDestino] = useState<string | null>(null);

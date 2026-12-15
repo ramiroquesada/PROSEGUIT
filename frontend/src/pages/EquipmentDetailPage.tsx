@@ -16,6 +16,7 @@ import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
 import EditChanges from '../components/EditChanges';
+import { officePath } from '../lib/location-path';
 import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -30,6 +31,7 @@ interface ActionState {
   diagnostico: string;
   // Transfer
   ciudadId: string;
+  edificioId: string;
   seccionId: string;
   oficinaId: string;
   // Service
@@ -40,7 +42,7 @@ interface ActionState {
 
 const INITIAL_ACTION: ActionState = {
   type: 'transfer', motivo: '', comentario: '', ticket: '', diagnostico: '',
-  ciudadId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '',
+  ciudadId: '', edificioId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '',
 };
 
 // ── Acciones disponibles por estado ───────────────────────────────────────
@@ -367,7 +369,8 @@ export default function EquipmentDetailPage() {
     // Asignar o cambiar la reserva arranca con la oficina reservada, si hay.
     const reserva = (type === 'asignar' || type === 'reservar') && equipo?.reservadoPara
       ? {
-        ciudadId: String(equipo.reservadoPara.seccion.ciudadId),
+        ciudadId: String(equipo.reservadoPara.seccion.edificio.ciudadId),
+        edificioId: String(equipo.reservadoPara.seccion.edificioId),
         seccionId: String(equipo.reservadoPara.seccion.id),
         oficinaId: String(equipo.reservadoPara.id),
       }
@@ -545,7 +548,7 @@ export default function EquipmentDetailPage() {
               </div>
               <div className={styles.heroLocation}>
                 <div className={styles.heroLocationDot} />
-                {equipo.oficina.seccion.ciudad.nombre} · {equipo.oficina.seccion.nombre} · {equipo.oficina.nombre}
+                {officePath(equipo.oficina, ' · ')}
               </div>
             </div>
           </div>
@@ -610,14 +613,14 @@ export default function EquipmentDetailPage() {
           <span className={styles.bentoCellLabel}>📍 Ubicación actual</span>
           <span className={styles.bentoCellValue}>{equipo.oficina.nombre}</span>
           <span className={styles.bentoCellSub}>
-            {equipo.oficina.seccion.nombre} · {equipo.oficina.seccion.ciudad.nombre}
+            {equipo.oficina.seccion.nombre} · {equipo.oficina.seccion.edificio.nombre} · {equipo.oficina.seccion.edificio.ciudad.nombre}
           </span>
         </div>
         <div className={styles.bentoCell}>
           <span className={styles.bentoCellLabel}>🏢 Oficina asignada</span>
           <span className={styles.bentoCellValue}>{equipo.oficinaAsignada.nombre}</span>
           <span className={styles.bentoCellSub}>
-            {equipo.oficinaAsignada.seccion.nombre} · {equipo.oficinaAsignada.seccion.ciudad.nombre}
+            {equipo.oficinaAsignada.seccion.nombre} · {equipo.oficinaAsignada.seccion.edificio.nombre} · {equipo.oficinaAsignada.seccion.edificio.ciudad.nombre}
           </span>
         </div>
         <div className={styles.bentoCell}>
@@ -654,11 +657,11 @@ export default function EquipmentDetailPage() {
             )}
             <div className={styles.detailRow}>
               <dt>Ubicación actual</dt>
-              <dd>{equipo.oficina.seccion.ciudad.nombre} › {equipo.oficina.seccion.nombre} › {equipo.oficina.nombre}</dd>
+              <dd>{officePath(equipo.oficina)}</dd>
             </div>
             <div className={styles.detailRow}>
               <dt>Oficina asignada</dt>
-              <dd>{equipo.oficinaAsignada.seccion.ciudad.nombre} › {equipo.oficinaAsignada.seccion.nombre} › {equipo.oficinaAsignada.nombre}</dd>
+              <dd>{officePath(equipo.oficinaAsignada)}</dd>
             </div>
             <div className={styles.detailRow}>
               <dt>Condición</dt>
@@ -975,7 +978,7 @@ export default function EquipmentDetailPage() {
 
               {action.type === 'salida' && (
                 <div className={styles.entradaInfo}>
-                  El equipo saldrá hacia su oficina asignada: <strong>{equipo.oficinaAsignada.seccion.ciudad.nombre} › {equipo.oficinaAsignada.seccion.nombre} › {equipo.oficinaAsignada.nombre}</strong>.
+                  El equipo saldrá hacia su oficina asignada: <strong>{officePath(equipo.oficinaAsignada)}</strong>.
                 </div>
               )}
 
@@ -983,7 +986,7 @@ export default function EquipmentDetailPage() {
                 <LocationCascadeSelect
                   required
                   excludeOfficeTypes={['MANTENIMIENTO', 'STOCK']}
-                  value={{ ciudadId: action.ciudadId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
+                  value={{ ciudadId: action.ciudadId, edificioId: action.edificioId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
                   onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
                   onError={(msg) => setActionError(msg)}
                 />
@@ -998,7 +1001,7 @@ export default function EquipmentDetailPage() {
                 <LocationCascadeSelect
                   required
                   excludeOfficeTypes={['MANTENIMIENTO', 'STOCK', 'DEPOSITO']}
-                  value={{ ciudadId: action.ciudadId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
+                  value={{ ciudadId: action.ciudadId, edificioId: action.edificioId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
                   onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
                   onError={(msg) => setActionError(msg)}
                 />
@@ -1013,7 +1016,7 @@ export default function EquipmentDetailPage() {
                 <LocationCascadeSelect
                   required
                   excludeOfficeTypes={['MANTENIMIENTO']}
-                  value={{ ciudadId: action.ciudadId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
+                  value={{ ciudadId: action.ciudadId, edificioId: action.edificioId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
                   onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
                   onError={(msg) => setActionError(msg)}
                 />

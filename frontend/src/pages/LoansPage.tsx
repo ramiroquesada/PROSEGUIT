@@ -20,7 +20,7 @@ const FILTROS: { value: Filtro; label: string }[] = [
   { value: 'todos', label: 'Todos' },
 ];
 
-const VACIO: CascadeValue = { ciudadId: '', seccionId: '', oficinaId: '' };
+const VACIO: CascadeValue = { ciudadId: '', edificioId: '', seccionId: '', oficinaId: '' };
 const fechaHora = (s: string) => new Date(s).toLocaleString('es-UY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** Las fechas previstas son sólo día (vienen a medianoche UTC): se muestran sin correrse de día. */
 const soloFecha = (s: string) => new Date(s).toLocaleDateString('es-UY', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });

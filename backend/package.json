@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,6 +16,7 @@
     "audit:data": "tsx src/scripts/audit-data.ts",
     "repair:data": "tsx src/scripts/reparar-datos.ts",
     "clean:photos": "tsx src/scripts/limpiar-fotos.ts",
+    "reorganize:locations": "tsx src/scripts/reorganizar-ubicaciones.ts",
     "test": "vitest run --exclude 'src/__tests__/**'",
     "test:watch": "vitest --exclude 'src/__tests__/**'",
     "test:integration": "tsx scripts/run-integration-tests.ts",

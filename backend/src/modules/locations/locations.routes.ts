@@ -8,20 +8,29 @@ const router = Router();
 
 router.use(authMiddleware);
 
-const nameSchema = z.object({ nombre: z.string().min(1) });
-const sectionSchema = z.object({ nombre: z.string().min(1), ciudadId: z.number().int().positive() });
-const officeSchema = z.object({ nombre: z.string().min(1), seccionId: z.number().int().positive() });
+const nombre = z.string().trim().min(1).max(100);
+const nameSchema = z.object({ nombre });
+const buildingSchema = z.object({ nombre, ciudadId: z.number().int().positive() });
+const sectionSchema = z.object({ nombre, edificioId: z.number().int().positive() });
+const officeSchema = z.object({ nombre, seccionId: z.number().int().positive() });
 const moveOfficeSchema = z.object({
   seccionId: z.number().int().positive(),
   motivo: z.string().trim().max(500).optional(),
 });
-const moveSectionSchema = z.object({ ciudadId: z.number().int().positive() });
+const moveSectionSchema = z.object({
+  edificioId: z.number().int().positive(),
+  motivo: z.string().trim().max(500).optional(),
+});
 
 router.get('/tree', controller.treeHandler);
 
 router.post('/cities', adminOnly, validate(nameSchema), controller.createCityHandler);
 router.put('/cities/:id', adminOnly, validate(nameSchema), controller.updateCityHandler);
 router.delete('/cities/:id', adminOnly, controller.deleteCityHandler);
+
+router.post('/buildings', adminOnly, validate(buildingSchema), controller.createBuildingHandler);
+router.put('/buildings/:id', adminOnly, validate(nameSchema), controller.updateBuildingHandler);
+router.delete('/buildings/:id', adminOnly, controller.deleteBuildingHandler);
 
 router.post('/sections', adminOnly, validate(sectionSchema), controller.createSectionHandler);
 router.put('/sections/:id', adminOnly, validate(nameSchema), controller.updateSectionHandler);

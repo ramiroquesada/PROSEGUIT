@@ -39,7 +39,7 @@ const PAGINAS: { to: string; titulo: string; claves: string; adminOnly?: boolean
   { to: '/equipos/lote', titulo: 'Carga masiva de equipos', claves: 'lote varios alta' },
   { to: '/stock', titulo: 'Stock', claves: 'disponibles' },
   { to: '/insumos', titulo: 'Insumos', claves: 'cables pilas perifericos' },
-  { to: '/ubicaciones', titulo: 'Ubicaciones', claves: 'oficinas ciudades secciones' },
+  { to: '/ubicaciones', titulo: 'Ubicaciones', claves: 'oficinas ciudades edificios secciones' },
   { to: '/prestamos', titulo: 'Préstamos', claves: 'prestar devolucion' },
   { to: '/licencias', titulo: 'Licencias', claves: 'software' },
   { to: '/historial', titulo: 'Historial', claves: 'movimientos acciones' },
@@ -137,15 +137,16 @@ function Palette({ onClose }: { onClose: () => void }) {
       });
     }
 
-    const oficinas = (tree ?? []).flatMap((c) => c.secciones.flatMap((s) => s.oficinas.map((o) => ({ o, s, c }))))
+    const oficinas = (tree ?? []).flatMap((c) => c.edificios.flatMap((e) =>
+      e.secciones.flatMap((s) => s.oficinas.map((o) => ({ o, s, e, c })))))
       .filter(({ o }) => normalizar(o.nombre).includes(n)).slice(0, 5);
-    for (const { o, s, c } of oficinas) {
+    for (const { o, s, e, c } of oficinas) {
       out.push({
         key: `o${o.id}`,
         grupo: 'Oficinas',
         titulo: o.nombre,
-        detalle: `${c.nombre} › ${s.nombre} · ver sus equipos`,
-        to: `/equipos?ciudad=${c.id}&seccion=${s.id}&oficina=${o.id}`,
+        detalle: `${c.nombre} › ${e.nombre} › ${s.nombre} · ver sus equipos`,
+        to: `/equipos?ciudad=${c.id}&edificio=${e.id}&seccion=${s.id}&oficina=${o.id}`,
       });
     }
 

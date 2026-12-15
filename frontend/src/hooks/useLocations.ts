@@ -3,20 +3,32 @@ import { api } from '../lib/api-client';
 
 export type OfficeType = 'OFICINA' | 'SOPORTE' | 'MANTENIMIENTO' | 'DEPOSITO' | 'STOCK';
 
+interface TreeOffice {
+  id: number;
+  nombre: string;
+  seccionId: number;
+  tipo: OfficeType;
+}
+
+interface TreeSection {
+  id: number;
+  nombre: string;
+  edificioId: number;
+  oficinas: TreeOffice[];
+}
+
+/** Lugar físico (edificio / local) dentro de la ciudad */
+interface TreeBuilding {
+  id: number;
+  nombre: string;
+  ciudadId: number;
+  secciones: TreeSection[];
+}
+
 interface LocationTree {
   id: number;
   nombre: string;
-  secciones: {
-    id: number;
-    nombre: string;
-    ciudadId: number;
-    oficinas: {
-      id: number;
-      nombre: string;
-      seccionId: number;
-      tipo: OfficeType;
-    }[];
-  }[];
+  edificios: TreeBuilding[];
 }
 
 interface OfficeMovePreview {
@@ -26,6 +38,8 @@ interface OfficeMovePreview {
   ubicacionActual: {
     ciudadId: number;
     ciudadNombre: string;
+    edificioId: number;
+    edificioNombre: string;
     seccionId: number;
     seccionNombre: string;
   };
@@ -72,11 +86,20 @@ export function useCreateCity() {
   });
 }
 
-export function useCreateSection() {
+export function useCreateBuilding() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ nombre, ciudadId }: { nombre: string; ciudadId: number }) =>
-      api.post<{ id: number; nombre: string; ciudadId: number }>('/locations/sections', { nombre, ciudadId }),
+      api.post<{ id: number; nombre: string; ciudadId: number }>('/locations/buildings', { nombre, ciudadId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
+  });
+}
+
+export function useCreateSection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ nombre, edificioId }: { nombre: string; edificioId: number }) =>
+      api.post<{ id: number; nombre: string; edificioId: number }>('/locations/sections', { nombre, edificioId }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
   });
 }
@@ -97,6 +120,15 @@ export function useRenameCity() {
   return useMutation({
     mutationFn: ({ id, nombre }: { id: number; nombre: string }) =>
       api.put(`/locations/cities/${id}`, { nombre }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
+  });
+}
+
+export function useRenameBuilding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, nombre }: { id: number; nombre: string }) =>
+      api.put(`/locations/buildings/${id}`, { nombre }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
   });
 }
@@ -125,6 +157,14 @@ export function useDeleteCity() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.delete(`/locations/cities/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
+  });
+}
+
+export function useDeleteBuilding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.delete(`/locations/buildings/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
   });
 }
@@ -162,10 +202,10 @@ export function useMoveOffice() {
 export function useMoveSection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ciudadId }: { id: number; ciudadId: number }) =>
-      api.patch(`/locations/sections/${id}/move`, { ciudadId }),
+    mutationFn: ({ id, edificioId, motivo }: { id: number; edificioId: number; motivo?: string }) =>
+      api.patch(`/locations/sections/${id}/move`, { edificioId, motivo }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['locations-tree'] }),
   });
 }
 
-export type { LocationTree, OfficeMovePreview };
+export type { LocationTree, TreeBuilding, TreeSection, TreeOffice, OfficeMovePreview };

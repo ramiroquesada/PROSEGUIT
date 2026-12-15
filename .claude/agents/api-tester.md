@@ -34,7 +34,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `POST /auth/logout` — body: `{refreshToken}`
 
 ### Equipment (`/equipment`)
-- `GET /equipment` — query: `page, limit, tipoEquipoId, estado (incluye DISPONIBLE), ciudadId, seccionId, oficinaId, search, sortBy (serie|modelo|tipo), sortDir (asc|desc)`
+- `GET /equipment` — query: `page, limit, tipoEquipoId, estado (incluye DISPONIBLE), ciudadId, edificioId, seccionId, oficinaId, search, sortBy (serie|modelo|tipo), sortDir (asc|desc)`
 - `GET /equipment/types` — lista tipos de equipo
 - `GET /equipment/stock` — equipos físicamente en Stock (sin prestados ni en servicio externo), con `stockEtapa` y `stockDesde`
 - `GET /equipment/:id` — detalle completo
@@ -55,10 +55,13 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `POST /equipment/:id/images` — máx. 20 fotos activas por equipo (400 al pasarse)
 
 ### Locations (`/locations`)
-- `GET /locations/tree` — árbol Ciudad > Sección > Oficina completo
+- `GET /locations/tree` — árbol Ciudad > Edificio > Sección > Oficina completo (`ciudad.edificios[].secciones[].oficinas[]`)
 - `POST /locations/cities` — body: `{nombre}` (admin)
 - `PUT /locations/cities/:id` — (admin)
-- `POST /locations/sections` — body: `{nombre, ciudadId}` (admin)
+- `POST /locations/buildings` — body: `{nombre, ciudadId}` (admin)
+- `PUT /locations/buildings/:id` / `DELETE /locations/buildings/:id` — (admin; 409 si tiene oficinas)
+- `POST /locations/sections` — body: `{nombre, edificioId}` (admin)
+- `PATCH /locations/sections/:id/move` — body: `{edificioId, motivo?}` (admin; registra movimiento_ubicacion SECCION)
 - `PUT /locations/sections/:id` — (admin)
 - `POST /locations/offices` — body: `{nombre, seccionId}` (admin)
 - `PUT /locations/offices/:id` — (admin)

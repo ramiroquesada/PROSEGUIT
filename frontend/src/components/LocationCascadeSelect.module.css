@@ -1,6 +1,7 @@
 .cascade {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  /* 4 niveles: en una fila si entra, si no 2 × 2 (o uno por fila en pantallas chicas) */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--space-md);
 
   @media (width < 700px) { grid-template-columns: 1fr; }

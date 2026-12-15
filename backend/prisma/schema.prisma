@@ -21,23 +21,36 @@ enum TipoOficina {
 }
 
 model Ciudad {
-  id        Int       @id @default(autoincrement())
-  nombre    String    @unique @db.VarChar(100)
-  secciones Seccion[]
-  createdAt DateTime  @default(now()) @map("created_at")
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique @db.VarChar(100)
+  edificios Edificio[]
+  createdAt DateTime   @default(now()) @map("created_at")
 
   @@map("ciudad")
 }
 
-model Seccion {
+// Lugar físico (edificio / local) dentro de la ciudad: Intendencia, Corralón...
+model Edificio {
   id        Int       @id @default(autoincrement())
   nombre    String    @db.VarChar(100)
   ciudadId  Int       @map("ciudad_id")
   ciudad    Ciudad    @relation(fields: [ciudadId], references: [id])
-  oficinas  Oficina[]
+  secciones Seccion[]
   createdAt DateTime  @default(now()) @map("created_at")
 
   @@unique([nombre, ciudadId])
+  @@map("edificio")
+}
+
+model Seccion {
+  id         Int       @id @default(autoincrement())
+  nombre     String    @db.VarChar(100)
+  edificioId Int       @map("edificio_id")
+  edificio   Edificio  @relation(fields: [edificioId], references: [id])
+  oficinas   Oficina[]
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@unique([nombre, edificioId])
   @@map("seccion")
 }
 
@@ -72,23 +85,27 @@ enum EntidadMovimientoUbicacion {
 }
 
 model MovimientoUbicacion {
-  id                   Int                        @id @default(autoincrement())
-  entidad              EntidadMovimientoUbicacion
-  entidadId            Int                        @map("entidad_id")
-  entidadNombre        String                     @map("entidad_nombre") @db.VarChar(100)
-  origenCiudadId       Int                        @map("origen_ciudad_id")
-  origenCiudadNombre   String                     @map("origen_ciudad_nombre") @db.VarChar(100)
-  origenSeccionId      Int?                       @map("origen_seccion_id")
-  origenSeccionNombre  String?                    @map("origen_seccion_nombre") @db.VarChar(100)
-  destinoCiudadId      Int                        @map("destino_ciudad_id")
-  destinoCiudadNombre  String                     @map("destino_ciudad_nombre") @db.VarChar(100)
-  destinoSeccionId     Int?                       @map("destino_seccion_id")
-  destinoSeccionNombre String?                    @map("destino_seccion_nombre") @db.VarChar(100)
-  cantidadEquipos      Int                        @default(0) @map("cantidad_equipos")
-  motivo               String?                    @db.Text
-  usuarioId            Int                        @map("usuario_id")
-  usuario              Usuario                    @relation(fields: [usuarioId], references: [id])
-  createdAt            DateTime                   @default(now()) @map("created_at")
+  id                    Int                        @id @default(autoincrement())
+  entidad               EntidadMovimientoUbicacion
+  entidadId             Int                        @map("entidad_id")
+  entidadNombre         String                     @map("entidad_nombre") @db.VarChar(100)
+  origenCiudadId        Int                        @map("origen_ciudad_id")
+  origenCiudadNombre    String                     @map("origen_ciudad_nombre") @db.VarChar(100)
+  origenEdificioId      Int?                       @map("origen_edificio_id")
+  origenEdificioNombre  String?                    @map("origen_edificio_nombre") @db.VarChar(100)
+  origenSeccionId       Int?                       @map("origen_seccion_id")
+  origenSeccionNombre   String?                    @map("origen_seccion_nombre") @db.VarChar(100)
+  destinoCiudadId       Int                        @map("destino_ciudad_id")
+  destinoCiudadNombre   String                     @map("destino_ciudad_nombre") @db.VarChar(100)
+  destinoEdificioId     Int?                       @map("destino_edificio_id")
+  destinoEdificioNombre String?                    @map("destino_edificio_nombre") @db.VarChar(100)
+  destinoSeccionId      Int?                       @map("destino_seccion_id")
+  destinoSeccionNombre  String?                    @map("destino_seccion_nombre") @db.VarChar(100)
+  cantidadEquipos       Int                        @default(0) @map("cantidad_equipos")
+  motivo                String?                    @db.Text
+  usuarioId             Int                        @map("usuario_id")
+  usuario               Usuario                    @relation(fields: [usuarioId], references: [id])
+  createdAt             DateTime                   @default(now()) @map("created_at")
 
   @@index([entidad, entidadId])
   @@index([usuarioId])
@@ -269,26 +286,26 @@ model Historial {
 // ==========================================
 
 model Prestamo {
-  id               Int          @id @default(autoincrement())
-  equipoId         Int          @map("equipo_id")
-  equipo           Equipo       @relation(fields: [equipoId], references: [id])
-  oficinaDestinoId Int          @map("oficina_destino_id")
-  oficinaDestino   Oficina      @relation(fields: [oficinaDestinoId], references: [id])
-  solicitanteFicha Int          @map("solicitante_ficha")
-  solicitante      Funcionario  @relation("PrestamoSolicitante", fields: [solicitanteFicha], references: [ficha])
-  tecnicoId        Int          @map("tecnico_id")
-  tecnico          Usuario      @relation("PrestamoTecnico", fields: [tecnicoId], references: [id])
-  fechaPrestamo    DateTime     @default(now()) @map("fecha_prestamo")
-  fechaDevolucion  DateTime?    @map("fecha_devolucion")
+  id                      Int          @id @default(autoincrement())
+  equipoId                Int          @map("equipo_id")
+  equipo                  Equipo       @relation(fields: [equipoId], references: [id])
+  oficinaDestinoId        Int          @map("oficina_destino_id")
+  oficinaDestino          Oficina      @relation(fields: [oficinaDestinoId], references: [id])
+  solicitanteFicha        Int          @map("solicitante_ficha")
+  solicitante             Funcionario  @relation("PrestamoSolicitante", fields: [solicitanteFicha], references: [ficha])
+  tecnicoId               Int          @map("tecnico_id")
+  tecnico                 Usuario      @relation("PrestamoTecnico", fields: [tecnicoId], references: [id])
+  fechaPrestamo           DateTime     @default(now()) @map("fecha_prestamo")
+  fechaDevolucion         DateTime?    @map("fecha_devolucion")
   /// Fecha en que se espera que vuelva (opcional). Pasada esa fecha el préstamo figura vencido.
-  fechaDevolucionPrevista DateTime? @map("fecha_devolucion_prevista") @db.Date
-  devueltoPorFicha Int?         @map("devuelto_por_ficha")
-  devueltoPor      Funcionario? @relation("PrestamoDevuelto", fields: [devueltoPorFicha], references: [ficha])
-  recibidoPorId    Int?         @map("recibido_por_id")
-  recibidoPor      Usuario?     @relation("PrestamoRecibido", fields: [recibidoPorId], references: [id])
-  motivo           String?      @db.Text
-  activo           Boolean      @default(true)
-  createdAt        DateTime     @default(now()) @map("created_at")
+  fechaDevolucionPrevista DateTime?    @map("fecha_devolucion_prevista") @db.Date
+  devueltoPorFicha        Int?         @map("devuelto_por_ficha")
+  devueltoPor             Funcionario? @relation("PrestamoDevuelto", fields: [devueltoPorFicha], references: [ficha])
+  recibidoPorId           Int?         @map("recibido_por_id")
+  recibidoPor             Usuario?     @relation("PrestamoRecibido", fields: [recibidoPorId], references: [id])
+  motivo                  String?      @db.Text
+  activo                  Boolean      @default(true)
+  createdAt               DateTime     @default(now()) @map("created_at")
 
   @@index([equipoId])
   @@index([activo])

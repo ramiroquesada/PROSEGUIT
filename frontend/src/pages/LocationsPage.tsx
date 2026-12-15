@@ -4,9 +4,9 @@ import { useIsAdmin } from '../lib/auth-context';
 import { useNavigate } from 'react-router';
 import {
   useLocationTree, useEquipmentByOficina, useOfficeMovePreview,
-  useCreateCity, useCreateSection, useCreateOffice,
-  useRenameCity, useRenameSection, useRenameOffice,
-  useDeleteCity, useDeleteSection, useDeleteOffice,
+  useCreateCity, useCreateBuilding, useCreateSection, useCreateOffice,
+  useRenameCity, useRenameBuilding, useRenameSection, useRenameOffice,
+  useDeleteCity, useDeleteBuilding, useDeleteSection, useDeleteOffice,
   useMoveOffice, useMoveSection,
 } from '../hooks/useLocations';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR } from '../lib/equipment-status';
@@ -15,8 +15,9 @@ import TypeBadge from '../components/ui/TypeBadge';
 import styles from './LocationsPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
-type EditTarget = { type: 'ciudad' | 'seccion' | 'oficina'; id: number; value: string };
-type ConfirmTarget = { type: 'ciudad' | 'seccion' | 'oficina'; id: number };
+type Nivel = 'ciudad' | 'edificio' | 'seccion' | 'oficina';
+type EditTarget = { type: Nivel; id: number; value: string };
+type ConfirmTarget = { type: Nivel; id: number };
 type DragItem = { type: 'office' | 'section'; id: number };
 type MoveTarget = { id: number; nombre: string };
 
@@ -29,6 +30,7 @@ export default function LocationsPage() {
 
   // Selection (drives column filter cascade)
   const [selCiudadId, setSelCiudadId] = useState<number | null>(null);
+  const [selEdificioId, setSelEdificioId] = useState<number | null>(null);
   const [selSeccionId, setSelSeccionId] = useState<number | null>(null);
   const [selOficinaId, setSelOficinaId] = useState<number | null>(null);
 
@@ -40,7 +42,7 @@ export default function LocationsPage() {
   const [deleteError, setDeleteError] = useState('');
 
   // Add row state
-  const [adding, setAdding] = useState<'ciudad' | 'seccion' | 'oficina' | null>(null);
+  const [adding, setAdding] = useState<Nivel | null>(null);
   const [addName, setAddName] = useState('');
   const [addError, setAddError] = useState('');
 
@@ -51,6 +53,7 @@ export default function LocationsPage() {
   // Explicit office movement (works across cities and on keyboard/mobile)
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
   const [moveCityId, setMoveCityId] = useState<number | null>(null);
+  const [moveBuildingId, setMoveBuildingId] = useState<number | null>(null);
   const [moveSectionId, setMoveSectionId] = useState<number | null>(null);
   const [moveReason, setMoveReason] = useState('');
   const [moveError, setMoveError] = useState('');
@@ -63,19 +66,24 @@ export default function LocationsPage() {
 
   // Derived data
   const selectedCiudad = tree?.find((c) => c.id === selCiudadId) ?? null;
-  const selectedSeccion = selectedCiudad?.secciones.find((s) => s.id === selSeccionId) ?? null;
+  const selectedEdificio = selectedCiudad?.edificios.find((e) => e.id === selEdificioId) ?? null;
+  const selectedSeccion = selectedEdificio?.secciones.find((s) => s.id === selSeccionId) ?? null;
   const selectedOficina = selectedSeccion?.oficinas.find((o) => o.id === selOficinaId) ?? null;
   const moveDestinationCity = tree?.find((city) => city.id === moveCityId) ?? null;
-  const moveDestinationSection = moveDestinationCity?.secciones.find((section) => section.id === moveSectionId) ?? null;
+  const moveDestinationBuilding = moveDestinationCity?.edificios.find((building) => building.id === moveBuildingId) ?? null;
+  const moveDestinationSection = moveDestinationBuilding?.secciones.find((section) => section.id === moveSectionId) ?? null;
 
   // Mutations
   const createCity = useCreateCity();
+  const createBuilding = useCreateBuilding();
   const createSection = useCreateSection();
   const createOffice = useCreateOffice();
   const renameCity = useRenameCity();
+  const renameBuilding = useRenameBuilding();
   const renameSection = useRenameSection();
   const renameOffice = useRenameOffice();
   const deleteCity = useDeleteCity();
+  const deleteBuilding = useDeleteBuilding();
   const deleteSection = useDeleteSection();
   const deleteOffice = useDeleteOffice();
   const moveOffice = useMoveOffice();
@@ -101,12 +109,14 @@ export default function LocationsPage() {
     };
   }, [moveTarget, moveOffice.isPending, createSection.isPending]);
 
-  const totalSecciones = tree?.reduce((a, c) => a + c.secciones.length, 0) ?? 0;
-  const totalOficinas = tree?.reduce((a, c) => a + c.secciones.reduce((b, s) => b + s.oficinas.length, 0), 0) ?? 0;
+  const edificios = tree?.flatMap((c) => c.edificios) ?? [];
+  const totalEdificios = edificios.length;
+  const totalSecciones = edificios.reduce((a, e) => a + e.secciones.length, 0);
+  const totalOficinas = edificios.reduce((a, e) => a + e.secciones.reduce((b, s) => b + s.oficinas.length, 0), 0);
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
-  function startAdding(type: 'ciudad' | 'seccion' | 'oficina') {
+  function startAdding(type: Nivel) {
     setAdding(type);
     setAddName('');
     setAddError('');
@@ -115,13 +125,13 @@ export default function LocationsPage() {
     setDeleteError('');
   }
 
-  function startEditing(type: 'ciudad' | 'seccion' | 'oficina', id: number, value: string) {
+  function startEditing(type: Nivel, id: number, value: string) {
     setEditing({ type, id, value });
     setConfirming(null);
     setDeleteError('');
   }
 
-  function startConfirm(type: 'ciudad' | 'seccion' | 'oficina', id: number) {
+  function startConfirm(type: Nivel, id: number) {
     setConfirming({ type, id });
     setDeleteError('');
     setEditing(null);
@@ -130,6 +140,7 @@ export default function LocationsPage() {
   function startMoveOffice(id: number, nombre: string) {
     setMoveTarget({ id, nombre });
     setMoveCityId(null);
+    setMoveBuildingId(null);
     setMoveSectionId(null);
     setMoveReason('');
     setMoveError('');
@@ -154,9 +165,12 @@ export default function LocationsPage() {
     try {
       if (adding === 'ciudad') {
         const city = await createCity.mutateAsync(nombre);
-        setSelCiudadId(city.id); setSelSeccionId(null); setSelOficinaId(null);
-      } else if (adding === 'seccion' && selCiudadId) {
-        const sec = await createSection.mutateAsync({ nombre, ciudadId: selCiudadId });
+        setSelCiudadId(city.id); setSelEdificioId(null); setSelSeccionId(null); setSelOficinaId(null);
+      } else if (adding === 'edificio' && selCiudadId) {
+        const ed = await createBuilding.mutateAsync({ nombre, ciudadId: selCiudadId });
+        setSelEdificioId(ed.id); setSelSeccionId(null); setSelOficinaId(null);
+      } else if (adding === 'seccion' && selEdificioId) {
+        const sec = await createSection.mutateAsync({ nombre, edificioId: selEdificioId });
         setSelSeccionId(sec.id); setSelOficinaId(null);
       } else if (adding === 'oficina' && selSeccionId) {
         const off = await createOffice.mutateAsync({ nombre, seccionId: selSeccionId });
@@ -174,6 +188,7 @@ export default function LocationsPage() {
     if (!nombre) { setEditing(null); return; }
     try {
       if (editing.type === 'ciudad') await renameCity.mutateAsync({ id: editing.id, nombre });
+      else if (editing.type === 'edificio') await renameBuilding.mutateAsync({ id: editing.id, nombre });
       else if (editing.type === 'seccion') await renameSection.mutateAsync({ id: editing.id, nombre });
       else await renameOffice.mutateAsync({ id: editing.id, nombre });
     } catch { /* silent — tree refetches to original */ }
@@ -186,7 +201,10 @@ export default function LocationsPage() {
     try {
       if (confirming.type === 'ciudad') {
         await deleteCity.mutateAsync(confirming.id);
-        if (selCiudadId === confirming.id) { setSelCiudadId(null); setSelSeccionId(null); setSelOficinaId(null); }
+        if (selCiudadId === confirming.id) { setSelCiudadId(null); setSelEdificioId(null); setSelSeccionId(null); setSelOficinaId(null); }
+      } else if (confirming.type === 'edificio') {
+        await deleteBuilding.mutateAsync(confirming.id);
+        if (selEdificioId === confirming.id) { setSelEdificioId(null); setSelSeccionId(null); setSelOficinaId(null); }
       } else if (confirming.type === 'seccion') {
         await deleteSection.mutateAsync(confirming.id);
         if (selSeccionId === confirming.id) { setSelSeccionId(null); setSelOficinaId(null); }
@@ -200,14 +218,14 @@ export default function LocationsPage() {
     }
   }
 
-  async function handleDrop(targetType: 'section' | 'city', targetId: number) {
+  async function handleDrop(targetType: 'section' | 'building', targetId: number) {
     if (!dragItem) return;
     try {
       if (dragItem.type === 'office' && targetType === 'section' && targetId !== selSeccionId) {
         await moveOffice.mutateAsync({ id: dragItem.id, seccionId: targetId });
         if (selOficinaId === dragItem.id) setSelOficinaId(null);
-      } else if (dragItem.type === 'section' && targetType === 'city' && targetId !== selCiudadId) {
-        await moveSection.mutateAsync({ id: dragItem.id, ciudadId: targetId });
+      } else if (dragItem.type === 'section' && targetType === 'building' && targetId !== selEdificioId) {
+        await moveSection.mutateAsync({ id: dragItem.id, edificioId: targetId });
         if (selSeccionId === dragItem.id) { setSelSeccionId(null); setSelOficinaId(null); }
       }
     } catch { /* tree refetches to original */ }
@@ -215,11 +233,11 @@ export default function LocationsPage() {
 
   async function handleCreateMoveSection() {
     const nombre = moveSectionName.trim();
-    if (!moveCityId) { setMoveError('Seleccioná primero la ciudad destino'); return; }
+    if (!moveBuildingId) { setMoveError('Seleccioná primero el edificio destino'); return; }
     if (!nombre) { setMoveError('Ingresá el nombre de la nueva sección'); return; }
 
     try {
-      const section = await createSection.mutateAsync({ nombre, ciudadId: moveCityId });
+      const section = await createSection.mutateAsync({ nombre, edificioId: moveBuildingId });
       setMoveSectionId(section.id);
       setMoveSectionName('');
       setCreatingMoveSection(false);
@@ -231,7 +249,7 @@ export default function LocationsPage() {
 
   async function handleMoveOffice() {
     if (!moveTarget || !moveSectionId) {
-      setMoveError('Seleccioná la ciudad y la sección destino');
+      setMoveError('Seleccioná la ciudad, el edificio y la sección destino');
       return;
     }
     if (movePreview?.ubicacionActual.seccionId === moveSectionId) {
@@ -246,6 +264,7 @@ export default function LocationsPage() {
         motivo: moveReason.trim() || undefined,
       });
       setSelCiudadId(moveCityId);
+      setSelEdificioId(moveBuildingId);
       setSelSeccionId(moveSectionId);
       setSelOficinaId(moveTarget.id);
       setMoveTarget(null);
@@ -276,7 +295,7 @@ export default function LocationsPage() {
     );
   }
 
-  function renderActions(type: 'ciudad' | 'seccion' | 'oficina', id: number, nombre: string) {
+  function renderActions(type: Nivel, id: number, nombre: string) {
     if (!isAdmin) return null;
     return (
       <div className={styles.itemActions}>
@@ -318,9 +337,19 @@ export default function LocationsPage() {
     );
   }
 
-  function renderAddRow(type: 'ciudad' | 'seccion' | 'oficina') {
-    const placeholder = type === 'ciudad' ? 'Nombre de la ciudad' : type === 'seccion' ? 'Nombre de la sección' : 'Nombre de la oficina';
-    const isPending = type === 'ciudad' ? createCity.isPending : type === 'seccion' ? createSection.isPending : createOffice.isPending;
+  function renderAddRow(type: Nivel) {
+    const placeholder = {
+      ciudad: 'Nombre de la ciudad',
+      edificio: 'Edificio o local (ej: Intendencia)',
+      seccion: 'Nombre de la sección',
+      oficina: 'Nombre de la oficina',
+    }[type];
+    const isPending = {
+      ciudad: createCity.isPending,
+      edificio: createBuilding.isPending,
+      seccion: createSection.isPending,
+      oficina: createOffice.isPending,
+    }[type];
     return (
       <div className={styles.addRow}>
         <input
@@ -347,7 +376,7 @@ export default function LocationsPage() {
         <div>
           <h2 className={styles.pageTitle}>Ubicaciones</h2>
           <p className={styles.subtitle}>
-            {tree?.length ?? 0} ciudades · {totalSecciones} secciones · {totalOficinas} oficinas
+            {tree?.length ?? 0} ciudades · {totalEdificios} edificios · {totalSecciones} secciones · {totalOficinas} oficinas
           </p>
         </div>
       </div>
@@ -366,31 +395,23 @@ export default function LocationsPage() {
               </button>
             )}
           </div>
-          <div
-            className={styles.colBody}
-            data-drag-accept={dragItem?.type === 'section' ? 'true' : undefined}
-          >
+          <div className={styles.colBody}>
             {!tree?.length && <p className={styles.emptyState}>Sin ciudades</p>}
 
             {tree?.map((ciudad) => {
               const isSel = selCiudadId === ciudad.id;
               const isEdit = editing?.type === 'ciudad' && editing.id === ciudad.id;
               const isConf = confirming?.type === 'ciudad' && confirming.id === ciudad.id;
-              const isDropOver = dragItem?.type === 'section' && dragOverId === ciudad.id;
 
               return (
                 <div key={ciudad.id}>
                   <div
                     className={styles.itemRow}
                     data-selected={isSel}
-                    data-drop-over={isDropOver}
                     onClick={isEdit || isConf ? undefined : () => {
-                      setSelCiudadId(ciudad.id); setSelSeccionId(null); setSelOficinaId(null);
+                      setSelCiudadId(ciudad.id); setSelEdificioId(null); setSelSeccionId(null); setSelOficinaId(null);
                       setEditing(null); setConfirming(null); setDeleteError('');
                     }}
-                    onDragOver={dragItem?.type === 'section' ? (e) => { e.preventDefault(); setDragOverId(ciudad.id); } : undefined}
-                    onDragLeave={dragItem?.type === 'section' ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverId(null); } : undefined}
-                    onDrop={dragItem?.type === 'section' ? (e) => { e.preventDefault(); handleDrop('city', ciudad.id); } : undefined}
                   >
                     {/* Cities are not draggable — hidden handle for alignment */}
                     <span className={styles.dragHandle} style={{ visibility: 'hidden' }}><GripVertical size={14} /></span>
@@ -399,7 +420,7 @@ export default function LocationsPage() {
                       <span className={styles.itemName}>{ciudad.nombre}</span>
                     )}
 
-                    <span className={styles.itemCount}>{ciudad.secciones.length}</span>
+                    <span className={styles.itemCount}>{ciudad.edificios.length}</span>
 
                     {!isEdit && !isConf && renderActions('ciudad', ciudad.id, ciudad.nombre)}
                     {isConf && renderConfirm()}
@@ -413,12 +434,72 @@ export default function LocationsPage() {
           </div>
         </div>
 
-        {/* ── Col 2: Secciones ────────────────────────────────────────────── */}
+        {/* ── Col 2: Edificios (lugar físico) ─────────────────────────────── */}
+        <div className={styles.column}>
+          <div className={styles.colHeader}>
+            <span className={styles.colTitle}>Edificio</span>
+            <span className={styles.colCount}>{selectedCiudad?.edificios.length ?? 0}</span>
+            {selCiudadId && isAdmin && (
+              <button className={styles.addColBtn} title="Nuevo edificio" onClick={() => startAdding('edificio')}>
+                <Plus size={14} />
+              </button>
+            )}
+          </div>
+          <div
+            className={styles.colBody}
+            data-drag-accept={dragItem?.type === 'section' ? 'true' : undefined}
+          >
+            {!selCiudadId ? (
+              <p className={styles.emptyState}>Seleccioná una ciudad</p>
+            ) : selectedCiudad?.edificios.length === 0 ? (
+              <p className={styles.emptyState}>Sin edificios</p>
+            ) : selectedCiudad?.edificios.map((edificio) => {
+              const isSel = selEdificioId === edificio.id;
+              const isEdit = editing?.type === 'edificio' && editing.id === edificio.id;
+              const isConf = confirming?.type === 'edificio' && confirming.id === edificio.id;
+              const isDropOver = dragItem?.type === 'section' && dragOverId === edificio.id;
+
+              return (
+                <div key={edificio.id}>
+                  <div
+                    className={styles.itemRow}
+                    data-selected={isSel}
+                    data-drop-over={isDropOver}
+                    onClick={isEdit || isConf ? undefined : () => {
+                      setSelEdificioId(edificio.id); setSelSeccionId(null); setSelOficinaId(null);
+                      setEditing(null); setConfirming(null); setDeleteError('');
+                    }}
+                    onDragOver={dragItem?.type === 'section' ? (e) => { e.preventDefault(); setDragOverId(edificio.id); } : undefined}
+                    onDragLeave={dragItem?.type === 'section' ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverId(null); } : undefined}
+                    onDrop={dragItem?.type === 'section' ? (e) => { e.preventDefault(); handleDrop('building', edificio.id); } : undefined}
+                  >
+                    {/* Los edificios no se arrastran — handle oculto para alinear */}
+                    <span className={styles.dragHandle} style={{ visibility: 'hidden' }}><GripVertical size={14} /></span>
+
+                    {isEdit ? renderEditInput(editing!) : (
+                      <span className={styles.itemName}>{edificio.nombre}</span>
+                    )}
+
+                    <span className={styles.itemCount}>{edificio.secciones.length}</span>
+
+                    {!isEdit && !isConf && renderActions('edificio', edificio.id, edificio.nombre)}
+                    {isConf && renderConfirm()}
+                  </div>
+                  {isConf && deleteError && <div className={styles.deleteError}>{deleteError}</div>}
+                </div>
+              );
+            })}
+
+            {adding === 'edificio' && selCiudadId && renderAddRow('edificio')}
+          </div>
+        </div>
+
+        {/* ── Col 3: Secciones ────────────────────────────────────────────── */}
         <div className={styles.column}>
           <div className={styles.colHeader}>
             <span className={styles.colTitle}>Sección</span>
-            <span className={styles.colCount}>{selectedCiudad?.secciones.length ?? 0}</span>
-            {selCiudadId && isAdmin && (
+            <span className={styles.colCount}>{selectedEdificio?.secciones.length ?? 0}</span>
+            {selEdificioId && isAdmin && (
               <button className={styles.addColBtn} title="Nueva sección" onClick={() => startAdding('seccion')}>
                 <Plus size={14} />
               </button>
@@ -428,11 +509,11 @@ export default function LocationsPage() {
             className={styles.colBody}
             data-drag-accept={dragItem?.type === 'office' ? 'true' : undefined}
           >
-            {!selCiudadId ? (
-              <p className={styles.emptyState}>Seleccioná una ciudad</p>
-            ) : selectedCiudad?.secciones.length === 0 ? (
+            {!selEdificioId ? (
+              <p className={styles.emptyState}>Seleccioná un edificio</p>
+            ) : selectedEdificio?.secciones.length === 0 ? (
               <p className={styles.emptyState}>Sin secciones</p>
-            ) : selectedCiudad?.secciones.map((seccion) => {
+            ) : selectedEdificio?.secciones.map((seccion) => {
               const isSel = selSeccionId === seccion.id;
               const isEdit = editing?.type === 'seccion' && editing.id === seccion.id;
               const isConf = confirming?.type === 'seccion' && confirming.id === seccion.id;
@@ -473,11 +554,11 @@ export default function LocationsPage() {
               );
             })}
 
-            {adding === 'seccion' && selCiudadId && renderAddRow('seccion')}
+            {adding === 'seccion' && selEdificioId && renderAddRow('seccion')}
           </div>
         </div>
 
-        {/* ── Col 3: Oficinas ─────────────────────────────────────────────── */}
+        {/* ── Col 4: Oficinas ─────────────────────────────────────────────── */}
         <div className={styles.column}>
           <div className={styles.colHeader}>
             <span className={styles.colTitle}>Oficina</span>
@@ -536,7 +617,7 @@ export default function LocationsPage() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <div>
-                <p className={styles.panelBreadcrumb}>{selectedCiudad?.nombre} › {selectedSeccion?.nombre}</p>
+                <p className={styles.panelBreadcrumb}>{selectedCiudad?.nombre} › {selectedEdificio?.nombre} › {selectedSeccion?.nombre}</p>
                 <h3 className={styles.panelTitle}>{selectedOficina.nombre}</h3>
               </div>
               <button className={styles.panelClose} onClick={() => setSelOficinaId(null)}>
@@ -571,7 +652,7 @@ export default function LocationsPage() {
                     );
                   })}
                 </div>
-                <button className={styles.verTodosBtn} onClick={() => navigate(`/equipos?ciudad=${selCiudadId}&seccion=${selSeccionId}&oficina=${selOficinaId}`)}>
+                <button className={styles.verTodosBtn} onClick={() => navigate(`/equipos?ciudad=${selCiudadId}&edificio=${selEdificioId}&seccion=${selSeccionId}&oficina=${selOficinaId}`)}>
                   Ver todos en listado →
                 </button>
               </>
@@ -621,13 +702,17 @@ export default function LocationsPage() {
                 <div className={styles.routeComparison}>
                   <div className={styles.routeBlock}>
                     <span>Ruta actual</span>
-                    <strong>{movePreview.ubicacionActual.ciudadNombre}</strong>
+                    <strong>{movePreview.ubicacionActual.ciudadNombre} › {movePreview.ubicacionActual.edificioNombre}</strong>
                     <p>{movePreview.ubicacionActual.seccionNombre} › {movePreview.nombre}</p>
                   </div>
                   <ArrowRightLeft className={styles.routeArrow} size={20} aria-hidden="true" />
                   <div className={styles.routeBlock} data-destination="true">
                     <span>Ruta destino</span>
-                    <strong>{moveDestinationCity?.nombre || 'Sin elegir'}</strong>
+                    <strong>
+                      {moveDestinationCity
+                        ? `${moveDestinationCity.nombre} › ${moveDestinationBuilding?.nombre ?? '…'}`
+                        : 'Sin elegir'}
+                    </strong>
                     <p>{moveDestinationSection ? `${moveDestinationSection.nombre} › ${movePreview.nombre}` : 'Seleccioná una sección'}</p>
                   </div>
                 </div>
@@ -640,6 +725,7 @@ export default function LocationsPage() {
                       value={moveCityId ?? ''}
                       onChange={(event) => {
                         setMoveCityId(event.target.value ? Number(event.target.value) : null);
+                        setMoveBuildingId(null);
                         setMoveSectionId(null);
                         setCreatingMoveSection(false);
                         setMoveError('');
@@ -651,37 +737,56 @@ export default function LocationsPage() {
                   </label>
 
                   <label>
+                    <span>Edificio destino</span>
+                    <select
+                      value={moveBuildingId ?? ''}
+                      disabled={!moveCityId || creatingMoveSection}
+                      onChange={(event) => {
+                        setMoveBuildingId(event.target.value ? Number(event.target.value) : null);
+                        setMoveSectionId(null);
+                        setCreatingMoveSection(false);
+                        setMoveError('');
+                      }}
+                    >
+                      <option value="">Seleccionar edificio</option>
+                      {moveDestinationCity?.edificios.map((building) => (
+                        <option key={building.id} value={building.id}>{building.nombre}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
                     <span>Sección destino</span>
                     <select
                       value={moveSectionId ?? ''}
-                      disabled={!moveCityId || creatingMoveSection}
+                      disabled={!moveBuildingId || creatingMoveSection}
                       onChange={(event) => {
                         setMoveSectionId(event.target.value ? Number(event.target.value) : null);
                         setMoveError('');
                       }}
                     >
                       <option value="">Seleccionar sección</option>
-                      {moveDestinationCity?.secciones.map((section) => (
+                      {moveDestinationBuilding?.secciones.map((section) => (
                         <option key={section.id} value={section.id}>{section.nombre}</option>
                       ))}
                     </select>
                   </label>
                 </div>
 
-                {moveCityId && !creatingMoveSection && (
+                {moveBuildingId && !creatingMoveSection && (
                   <button
                     type="button"
                     className={styles.createSectionLink}
                     onClick={() => { setCreatingMoveSection(true); setMoveSectionName(''); setMoveError(''); }}
                   >
-                    <Plus size={14} /> Crear una sección real en {moveDestinationCity?.nombre}
+                    <Plus size={14} /> Crear una sección real en {moveDestinationBuilding?.nombre}
                   </button>
                 )}
 
                 {creatingMoveSection && (
                   <div className={styles.createSectionRow}>
                     <label>
-                      <span>Nueva sección en {moveDestinationCity?.nombre}</span>
+                      <span>Nueva sección en {moveDestinationBuilding?.nombre}</span>
                       <input
                         value={moveSectionName}
                         onChange={(event) => { setMoveSectionName(event.target.value); setMoveError(''); }}

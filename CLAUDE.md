@@ -27,10 +27,17 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.7.0)
+## Estado actual del proyecto (diciembre 2026 · v2.8.0)
 
-> En producción: v2.6.0, **desplegada en la oficina el 09/12/2026** (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
-> v2.7.0 preparada y **pendiente de deploy**: botón "Mandar a depósito". Sólo `./scripts/deploy.sh` (la migración no hace nada en producción, donde la oficina Depósito ya existe).
+> En producción: v2.7.0 (commit `3762dea`, botón "Mandar a depósito"), verificada en la oficina el 15/12/2026.
+> v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
+> v2.8.0 preparada y **pendiente de deploy**: nivel **Edificio**. Pasos en `DEPLOY_PENDIENTE.md`: deploy, y después la reorganización por planilla con `reorganizar-ubicaciones`.
+
+### ✅ Completado (diciembre 15) — v2.8.0
+
+- **Edificio (lugar físico)** entre Ciudad y Sección: `Ciudad › Edificio › Sección › Oficina` (ej. `Mercedes › Intendencia › Hacienda › Dirección de Hacienda`). Modelo `Edificio` (`@@unique([nombre, ciudadId])`); `Seccion` cuelga de `edificioId` (ya no tiene `ciudadId`). La migración `20261215000000_add_edificio` crea un edificio "General" por ciudad y le pasa todas las secciones, sin tocar oficinas
+- Ubicaciones con 4 columnas (arrastrar sección → edificio la mueve; arrastrar oficina → sección), "Mover oficina" con ciudad/edificio/sección destino, CRUD `/locations/buildings`, filtro `edificioId` en `/equipment` y columna Edificio en el CSV. `movimiento_ubicacion` guarda también el edificio de origen y destino, y ahora registra el movimiento de secciones
+- Script `reorganizar-ubicaciones`: exporta una planilla con todas las oficinas, se completa en Excel (nuevo edificio / sección / nombre) y se aplica con vista previa, `--apply` y `--limpiar-vacios`, todo en una transacción
 > v2.5.0 se desplegó el mismo día (commit `85cf7fb`, backup `backups/20261209T102901Z-85cf7fb/`). Tras ese deploy se aplicó `reparar-datos --apply --prestamos --textos` (5 préstamos duplicados cerrados, 62 textos corregidos), `limpiar-fotos --apply`, y quedó `scripts/backup.sh` en el cron del servidor (todos los días a las 02:30).
 
 ### ✅ Completado (diciembre 9) — v2.7.0
@@ -77,7 +84,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
 | `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
-| `locations` | GET tree, POST/PUT cities/sections/offices |
+| `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
 | `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV) |
 | `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
@@ -107,7 +114,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `/insumos/:id` | SupplyDetailPage | Stock del insumo, ingreso/entrega/ajuste, editar, baja, movimientos |
 | `/prestamos` | LoansPage | Lista + nuevo préstamo por serie |
 | `/licencias` | LicensesPage | Resumen por software + tabla filtrable, estado derivado |
-| `/ubicaciones` | LocationsPage | Árbol Ciudad›Sección›Oficina + panel de equipos |
+| `/ubicaciones` | LocationsPage | Columnas Ciudad›Edificio›Sección›Oficina + panel de equipos |
 | `/historial` | HistoryPage | Historial global con filtros y badges |
 | `/etiquetas` | LabelsPage | Impresión de etiquetas numeradas en hojas A4 de 33 |
 | `/plantillas` | TemplatesPage | CRUD plantillas de modelos (admin) |
@@ -122,14 +129,14 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 - Historial completo de cada acción con motivo, ubicación origen/destino, técnico y fecha
 - Préstamos: crear por número de serie, registrar devolución
 - **Licencias de software**: gestión por equipo con estado derivado (VIGENTE, POR_VENCER, VENCIDA), búsqueda, filtros, resumen por software
-- Árbol de ubicaciones de 3 niveles con CRUD
+- Árbol de ubicaciones de 4 niveles (Ciudad › Edificio › Sección › Oficina) con CRUD. Edificio = lugar físico (Intendencia, Corralón…)
 - Panel lateral en ubicaciones que muestra equipos de la oficina seleccionada
 - Sidebar con íconos Lucide, gradiente navy, footer fijo con usuario
 - Header sticky con nombre del usuario logueado y breadcrumb para subrutas
 - Dashboard con saludo personalizado según hora del día
 - Script de migración desde seguit v1 (`backend/prisma/migrate-v1.ts`)
 - **Estado de equipo derivado del tipo de oficina** — no del campo DB (ver "Regla técnica")
-- **EquipmentListPage**: búsqueda debounced, filtros en cascada (ciudad→sección→oficina), chips de filtros activos, columnas ordenables (serie/tipo/modelo), paginación con ventana ±5, selector de página arriba y abajo, scroll preservado al paginar
+- **EquipmentListPage**: búsqueda debounced, filtros en cascada (ciudad→edificio→sección→oficina), chips de filtros activos, columnas ordenables (serie/tipo/modelo), paginación con ventana ±5, selector de página arriba y abajo, scroll preservado al paginar
 - **Estado NUEVO**: equipo recién ingresado. Al crear un equipo queda en NUEVO dentro del Stock (disponible). Al asignarlo a una oficina pasa a ACTIVO. Ver sección "Ciclo de vida y Stock" más abajo.
 - **Control de stock** (`/stock`): equipos disponibles agrupados por tipo, etapas "A revisar" / "Listo", días en stock y garantía restante. Marcar como listo desde la tabla o la ficha.
 - **Formulario nuevo equipo**: pre-rellena el próximo número de serie (max+1) y pre-selecciona tipo "PC - Torre". No pide ubicación: siempre se crea en Stock.
@@ -151,8 +158,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 228 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 45 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 241 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 47 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -228,7 +235,8 @@ npm run migrate:v1 # Hace todo: extrae JSON + repara DB + aplica migraciones + i
 - **Idioma UI**: Español (Uruguay) — "ficha", "técnico", "préstamo", "ubicación"
 - **Mutaciones**: TanStack Query `useMutation` + `queryClient.invalidateQueries` al completar. Las mutaciones de equipos deben invalidar `['equipment']`, `['history', 'equipment', id]` **y** `['dashboard']`. Los hooks de dashboard usan claves `['dashboard', 'stats']` y `['dashboard', 'recent-activity', limit]` — el prefijo `['dashboard']` es suficiente para invalidar ambos.
 - **staleTime**: todos los hooks tienen staleTime configurado (30s equipos/préstamos, 60s historial/usuarios). No modificar sin razón — evita refetch innecesario en cada cambio de ruta.
-- **LocationCascadeSelect**: componente reutilizable en `frontend/src/components/LocationCascadeSelect.tsx`. Usarlo siempre que se necesite el cascade Ciudad→Sección→Oficina con creación inline. Props: `value: CascadeValue`, `onChange`, `onError`, `disabled`, `required`.
+- **LocationCascadeSelect**: componente reutilizable en `frontend/src/components/LocationCascadeSelect.tsx`. Usarlo siempre que se necesite el cascade Ciudad→Edificio→Sección→Oficina con creación inline. Props: `value: CascadeValue` (`{ciudadId, edificioId, seccionId, oficinaId}`), `onChange`, `onError`, `disabled`, `required`.
+- **Ruta de una oficina**: el backend la incluye con `seccion: { include: { edificio: { include: { ciudad: true } } } }` (`RUTA_OFICINA` en `locations.service.ts`); el frontend la arma con `officePath()` de `frontend/src/lib/location-path.ts`. No armar "ciudad › sección" a mano.
 - **Constantes de acciones**: labels, colores y opciones de acciones de historial centralizados en `frontend/src/lib/action-types.ts` (`ACCION_LABEL`, `ACCION_COLOR`, `ACCION_OPTIONS`). No redefinir localmente en pages.
 - **Code splitting**: todas las páginas se cargan con `React.lazy` en `App.tsx`. Si agregás una nueva página, importarla con `lazy(() => import(...))`.
 - **Contraseñas de usuario**: al crear o resetear usuario, el backend genera una contraseña temporal aleatoria (8 chars hex) y la retorna una única vez en la respuesta. El frontend la muestra en un `alert()`. La ficha ya NO se usa como contraseña por defecto.
@@ -311,6 +319,8 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261208000200_insumo_stock_minimo` — `insumo.stock_minimo`
 - v2.6.0:
   - `20261209000000_prestamo_activo_unico` — índice único parcial `prestamo(equipo_id) WHERE activo`: un solo préstamo activo por equipo. Prisma no puede declararlo, así que vive sólo en la migración (no está en `schema.prisma`). Requería cerrar antes los duplicados de v1 con `reparar-datos --apply --prestamos`, que se corrió en producción el 09/12/2026
+- v2.8.0:
+  - `20261215000000_add_edificio` — tabla `edificio`, `seccion.edificio_id` (reemplaza a `ciudad_id`), columnas de edificio en `movimiento_ubicacion`. Crea un edificio "General" por ciudad con secciones y les pasa todas; no toca oficinas
 - v2.7.0:
   - `20261209000100_ensure_deposito_office` — crea la oficina "Depósito" (tipo `DEPOSITO`) sólo si no existe ninguna; si hay una llamada "Depósito"/"Deposito" con otro tipo, la marca. En producción no hace nada
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
@@ -343,7 +353,7 @@ PROSEGIT/
 │       ├── config/                    # env.ts (JWT_SECRET, DB URL, PORT)
 │       ├── middleware/                # auth.ts, validate.ts, error-handler.ts, request-id.ts
 │       ├── utils/                     # prisma.ts (pooling), pagination.ts, equipment-status.ts, logger.ts
-│       ├── scripts/                   # Scripts a mano (pasar-nuevos-a-stock, audit-data, reparar-datos, limpiar-fotos); en prod: node dist/scripts/…
+│       ├── scripts/                   # Scripts a mano (pasar-nuevos-a-stock, audit-data, reparar-datos, limpiar-fotos, reorganizar-ubicaciones); en prod: node dist/scripts/…
 │       └── modules/                   # Un directorio por dominio (ver tabla arriba)
 │           └── {dominio}/
 │               ├── {dominio}.routes.ts
@@ -362,7 +372,8 @@ PROSEGIT/
 │       │   ├── action-types.ts        # Labels, colores y opciones de acciones centralizados
 │       │   ├── license-status.ts      # resolveLicenseStatus() para estado derivado de licencias
 │       │   ├── dashboard-helpers.ts   # Utilidades compartidas de widgets (urgencyColor)
-│       │   ├── find-soporte-office.ts # Busca la oficina de Soporte en el árbol de ubicaciones
+│       │   ├── find-maintenance-office.ts # Busca la oficina de Mantenimiento en el árbol de ubicaciones
+│       │   ├── location-path.ts       # officePath(): "Ciudad › Edificio › Sección › Oficina"
 │       │   ├── supply-movements.ts    # Labels de movimientos de insumos, pluralUnidad, formatFecha
 │       │   └── label-sheet.ts         # Geometría de las hojas A4 de 33 etiquetas (mm, grilla, slots)
 │       ├── hooks/                     # useEquipment, useLocations, useHistory, useLoans, useUsers, useDashboard, usePageTitle, useLicenses, useAccessLog, useSupplies
@@ -380,7 +391,7 @@ PROSEGIT/
 
 ## Modelos de datos (Prisma)
 
-**Ubicaciones (3 niveles):** `Ciudad` → `Seccion` → `Oficina` (tipo: OFICINA | SOPORTE | MANTENIMIENTO | STOCK | DEPOSITO)
+**Ubicaciones (4 niveles):** `Ciudad` → `Edificio` (lugar físico) → `Seccion` → `Oficina` (tipo: OFICINA | SOPORTE | MANTENIMIENTO | STOCK | DEPOSITO)
 
 **Equipos:** `TipoEquipo` → `ModeloTemplate` → `Equipo` (estado: NUEVO | ACTIVO | EN_REPARACION | EN_DEPOSITO | PRESTADO | EN_SERVICIO_EXTERNO | DISPONIBLE; `stockEtapa`: A_REVISAR | LISTO; `condicion`: BUENO | CON_DETALLES | SOLO_REPUESTOS)
 
@@ -529,7 +540,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.8.0 (edificios y planilla de reorganización). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -566,4 +577,5 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [ ] **Automatizaciones** — reglas simples configurables: recordatorios automáticos, cambio de estado al cumplir condición, notificación al técnico asignado
 - [x] **Carga masiva de equipos** — `/equipos/lote` con campos compartidos y series correlativas editables por fila
 - [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
-- [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/sección/oficina con contadores de equipos por nodo
+- [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/edificio/sección/oficina con contadores de equipos por nodo
+- [ ] **Reorganizar producción por edificio** — exportar la planilla con `reorganizar-ubicaciones --exportar`, completarla y aplicarla (ver `DEPLOY_PENDIENTE.md`)

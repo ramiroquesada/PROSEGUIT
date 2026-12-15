@@ -13,8 +13,9 @@ const prisma = new PrismaClient({ adapter });
 
 async function main() {
   const ciudad = await prisma.ciudad.create({ data: { nombre: 'Mercedes QA' } });
+  const edificio = await prisma.edificio.create({ data: { nombre: 'Intendencia QA', ciudadId: ciudad.id } });
   const seccion = await prisma.seccion.create({
-    data: { nombre: 'Informática QA', ciudadId: ciudad.id },
+    data: { nombre: 'Informática QA', edificioId: edificio.id },
   });
 
   const [soporte, mantenimiento, oficina] = await Promise.all([

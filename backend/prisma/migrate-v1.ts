@@ -156,10 +156,16 @@ async function migrateLocations() {
     create: { nombre: 'Mercedes' },
   });
 
-  const general = await prisma.seccion.upsert({
+  const edificioGeneral = await prisma.edificio.upsert({
     where: { nombre_ciudadId: { nombre: 'General', ciudadId: mercedes.id } },
     update: {},
     create: { nombre: 'General', ciudadId: mercedes.id },
+  });
+
+  const general = await prisma.seccion.upsert({
+    where: { nombre_edificioId: { nombre: 'General', edificioId: edificioGeneral.id } },
+    update: {},
+    create: { nombre: 'General', edificioId: edificioGeneral.id },
   });
 
   for (const ub of v1.ubicacion) {

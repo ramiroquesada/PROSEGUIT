@@ -17,7 +17,7 @@ const TITULO: Record<TipoMovimiento, string> = {
   AJUSTE: 'Ajustar por conteo',
 };
 
-const VACIO: CascadeValue = { ciudadId: '', seccionId: '', oficinaId: '' };
+const VACIO: CascadeValue = { ciudadId: '', edificioId: '', seccionId: '', oficinaId: '' };
 
 /** Modal único para ingresos, entregas y ajustes de un insumo. */
 export default function MovementModal({ insumo, tipo, onClose }: Props) {
