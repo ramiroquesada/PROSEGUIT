@@ -10,7 +10,13 @@ export async function getLocationTree() {
       edificios: {
         include: {
           secciones: {
-            include: { oficinas: { orderBy: { nombre: 'asc' } } },
+            include: {
+              oficinas: {
+                orderBy: { nombre: 'asc' },
+                // Para mostrar y ordenar por cantidad de equipos en Ubicaciones
+                include: { _count: { select: { equipos: true, equiposAsignados: true } } },
+              },
+            },
             orderBy: { nombre: 'asc' },
           },
         },

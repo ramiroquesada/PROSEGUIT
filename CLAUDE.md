@@ -27,12 +27,18 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.8.0)
+## Estado actual del proyecto (diciembre 2026 · v2.8.1)
 
 > En producción: v2.8.0, **desplegada en la oficina el 15/12/2026** (desde v2.7.0, commit `362a6ff`; backup previo en `backups/20261215T113636Z-362a6ff/` del servidor). La migración creó un edificio "General" por ciudad (Agraciada, Cardona, Mercedes) con las 7 secciones; conteos de oficinas (110), equipos (1485), historial (5027) y préstamos (49) idénticos antes y después.
+> v2.8.1 preparada y **pendiente de deploy**: orden por cantidad en Ubicaciones y arreglo del error al borrar. Sólo `./scripts/deploy.sh` (sin migraciones).
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 15) — v2.8.1
+
+- Ubicaciones ordena cada columna por cantidad (ciudades por edificios, edificios por secciones, secciones por oficinas, oficinas por equipos; desempata por equipos y nombre). El árbol (`GET /locations/tree`) trae `_count` de equipos por oficina
+- `api-client.ts` acepta respuestas vacías (204): antes los borrados mostraban "Unexpected end of JSON input" aunque se hubieran hecho
 
 ### ✅ Completado (diciembre 15) — v2.8.0
 

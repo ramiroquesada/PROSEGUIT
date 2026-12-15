@@ -1,6 +1,6 @@
 {
   "name": "proseguit",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "description": "PROSEGUIT - Sistema de Gestión de Inventario IT",
   "private": true,
   "workspaces": [

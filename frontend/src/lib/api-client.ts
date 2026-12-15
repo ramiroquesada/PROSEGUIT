@@ -67,7 +67,10 @@ class ApiClient {
       throw new ApiError(response.status, error.error || 'Error desconocido');
     }
 
-    return response.json();
+    // 204 (borrados) y respuestas vacías no traen JSON: leerlas con json() tira
+    // "Unexpected end of JSON input" aunque la operación haya salido bien.
+    const texto = await response.text();
+    return (texto ? JSON.parse(texto) : undefined) as T;
   }
 
   private tryRefresh(): Promise<boolean> {

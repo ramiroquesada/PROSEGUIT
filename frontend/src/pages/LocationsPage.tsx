@@ -9,6 +9,7 @@ import {
   useDeleteCity, useDeleteBuilding, useDeleteSection, useDeleteOffice,
   useMoveOffice, useMoveSection,
 } from '../hooks/useLocations';
+import type { LocationTree, TreeBuilding, TreeSection, TreeOffice } from '../hooks/useLocations';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR } from '../lib/equipment-status';
 import { Pencil, Trash2, GripVertical, Plus, X, Check, ArrowRightLeft } from 'lucide-react';
 import TypeBadge from '../components/ui/TypeBadge';
@@ -20,6 +21,23 @@ type EditTarget = { type: Nivel; id: number; value: string };
 type ConfirmTarget = { type: Nivel; id: number };
 type DragItem = { type: 'office' | 'section'; id: number };
 type MoveTarget = { id: number; nombre: string };
+
+// ── Orden por cantidad ───────────────────────────────────────────────────────
+// Cada columna va de mayor a menor según el número que muestra (edificios, secciones,
+// oficinas o equipos); si empatan, la que tiene más equipos, y después por nombre.
+
+/** Equipos de una oficina: los que están en Mantenimiento por ubicación, el resto por asignación. */
+function equiposDeOficina(o: TreeOffice) {
+  return o.tipo === 'MANTENIMIENTO' ? o._count.equipos : o._count.equiposAsignados;
+}
+const equiposDeSeccion = (s: TreeSection) => s.oficinas.reduce((t, o) => t + equiposDeOficina(o), 0);
+const equiposDeEdificio = (e: TreeBuilding) => e.secciones.reduce((t, s) => t + equiposDeSeccion(s), 0);
+const equiposDeCiudad = (c: LocationTree) => c.edificios.reduce((t, e) => t + equiposDeEdificio(e), 0);
+
+function porCantidad<T extends { nombre: string }>(items: T[] | undefined, cantidad: (x: T) => number, equipos: (x: T) => number): T[] {
+  return [...(items ?? [])].sort((a, b) =>
+    cantidad(b) - cantidad(a) || equipos(b) - equipos(a) || a.nombre.localeCompare(b.nombre, 'es'));
+}
 
 export default function LocationsPage() {
   const isAdmin = useIsAdmin();
@@ -108,6 +126,11 @@ export default function LocationsPage() {
       document.body.style.overflow = previousOverflow;
     };
   }, [moveTarget, moveOffice.isPending, createSection.isPending]);
+
+  const ciudadesOrdenadas = porCantidad(tree, (c) => c.edificios.length, equiposDeCiudad);
+  const edificiosOrdenados = porCantidad(selectedCiudad?.edificios, (e) => e.secciones.length, equiposDeEdificio);
+  const seccionesOrdenadas = porCantidad(selectedEdificio?.secciones, (s) => s.oficinas.length, equiposDeSeccion);
+  const oficinasOrdenadas = porCantidad(selectedSeccion?.oficinas, equiposDeOficina, equiposDeOficina);
 
   const edificios = tree?.flatMap((c) => c.edificios) ?? [];
   const totalEdificios = edificios.length;
@@ -398,7 +421,7 @@ export default function LocationsPage() {
           <div className={styles.colBody}>
             {!tree?.length && <p className={styles.emptyState}>Sin ciudades</p>}
 
-            {tree?.map((ciudad) => {
+            {ciudadesOrdenadas.map((ciudad) => {
               const isSel = selCiudadId === ciudad.id;
               const isEdit = editing?.type === 'ciudad' && editing.id === ciudad.id;
               const isConf = confirming?.type === 'ciudad' && confirming.id === ciudad.id;
@@ -453,7 +476,7 @@ export default function LocationsPage() {
               <p className={styles.emptyState}>Seleccioná una ciudad</p>
             ) : selectedCiudad?.edificios.length === 0 ? (
               <p className={styles.emptyState}>Sin edificios</p>
-            ) : selectedCiudad?.edificios.map((edificio) => {
+            ) : edificiosOrdenados.map((edificio) => {
               const isSel = selEdificioId === edificio.id;
               const isEdit = editing?.type === 'edificio' && editing.id === edificio.id;
               const isConf = confirming?.type === 'edificio' && confirming.id === edificio.id;
@@ -513,7 +536,7 @@ export default function LocationsPage() {
               <p className={styles.emptyState}>Seleccioná un edificio</p>
             ) : selectedEdificio?.secciones.length === 0 ? (
               <p className={styles.emptyState}>Sin secciones</p>
-            ) : selectedEdificio?.secciones.map((seccion) => {
+            ) : seccionesOrdenadas.map((seccion) => {
               const isSel = selSeccionId === seccion.id;
               const isEdit = editing?.type === 'seccion' && editing.id === seccion.id;
               const isConf = confirming?.type === 'seccion' && confirming.id === seccion.id;
@@ -574,7 +597,7 @@ export default function LocationsPage() {
               <p className={styles.emptyState}>Seleccioná una sección</p>
             ) : selectedSeccion?.oficinas.length === 0 ? (
               <p className={styles.emptyState}>Sin oficinas</p>
-            ) : selectedSeccion?.oficinas.map((oficina) => {
+            ) : oficinasOrdenadas.map((oficina) => {
               const isSel = selOficinaId === oficina.id;
               const isEdit = editing?.type === 'oficina' && editing.id === oficina.id;
               const isConf = confirming?.type === 'oficina' && confirming.id === oficina.id;
@@ -599,6 +622,8 @@ export default function LocationsPage() {
                     {isEdit ? renderEditInput(editing!) : (
                       <span className={styles.itemName}>{oficina.nombre}</span>
                     )}
+
+                    <span className={styles.itemCount} title="Equipos">{equiposDeOficina(oficina)}</span>
 
                     {!isEdit && !isConf && renderActions('oficina', oficina.id, oficina.nombre)}
                     {isConf && renderConfirm()}

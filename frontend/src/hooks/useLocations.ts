@@ -8,6 +8,7 @@ interface TreeOffice {
   nombre: string;
   seccionId: number;
   tipo: OfficeType;
+  _count: { equipos: number; equiposAsignados: number };
 }
 
 interface TreeSection {

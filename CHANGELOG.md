@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.8.1] - 2026-12-15
+
+### Cambiado
+
+- **Ubicaciones** ordena cada columna de mayor a menor por lo que contiene (ciudades por edificios, edificios por secciones, secciones por oficinas, oficinas por equipos); si empatan, va primero la que tiene más equipos y después por nombre. Cada oficina muestra su cantidad de equipos.
+
+### Corregido
+
+- Al borrar una ciudad, edificio, sección u oficina aparecía "Failed to execute 'json' on 'Response'" aunque el borrado había salido bien. El cliente de la API ahora acepta respuestas sin contenido (204).
+
 ## [2.8.0] - 2026-12-15
 
 ### Agregado
