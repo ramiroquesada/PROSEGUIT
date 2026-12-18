@@ -1,5 +1,7 @@
 # Carga Masiva de Equipos
 
+> **Documento histórico (2026-04-17).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 **Fecha:** 2026-04-17  
 **Estado:** Aprobado
 

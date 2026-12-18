@@ -564,6 +564,8 @@ export async function sendToSupport(id: number, data: {
   motivo: string;
   comentario?: string;
   ticket?: string;
+  /** El técnico declaró que no hay ticket: queda pendiente para el sistema de tickets */
+  sinTicket?: boolean;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -594,6 +596,7 @@ export async function sendToSupport(id: number, data: {
             motivo: data.motivo,
             comentario: data.comentario,
             ticket: data.ticket || null,
+            ticketPendiente: !data.ticket && data.sinTicket === true,
             // Permite que un equipo NUEVO que entra a Mantenimiento sin haberse
             // asignado nunca recupere su condición de nuevo en la SALIDA.
             metadata: { estadoAnterior: equipo.estado },

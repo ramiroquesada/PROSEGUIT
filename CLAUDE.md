@@ -27,7 +27,9 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.9.0)
+## Estado actual del proyecto (diciembre 2026 · v2.9.0 en producción, v2.10.0 preparada)
+
+> Preparada y **sin desplegar**: v2.10.0 (ENTRADA con ticket + API de integración para Redmine). Pasos propios en `DEPLOY_PENDIENTE.md`.
 
 > En producción: v2.9.0, **desplegada en la oficina el 15/12/2026** (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.1 se desplegó el 15/12/2026 (desde v2.8.0, commit `3488088`; backup previo en `backups/20261215T120019Z-3488088/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 8 secciones, 1485 equipos, 5027 historial, 49 préstamos).
@@ -35,6 +37,11 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 18) — v2.10.0, sin desplegar
+
+- **ENTRADA con ticket** — el diálogo de ENTRADA pregunta "¿Hay un ticket relacionado?" (respuesta obligatoria). "Sí" guarda el número en `historial.ticket`; "No hay ticket" manda `sinTicket: true` y deja `historial.ticketPendiente = true` (badge "Ticket pendiente" en el timeline). El backend valida con `entradaSchema` (shared): ticket **o** `sinTicket`, no ambos ni ninguno → 400
+- **API de integración** (`modules/integration/`, `/api/v1/integration`) para el programa de Julián que conecta Redmine. Autenticación con `X-Api-Key` = `INTEGRATION_API_KEY` (`middleware/integration-key.ts`; sin clave → 503, clave mala → 401), no con usuarios ni JWT. `GET pending-tickets`, `PUT history/:id/ticket {ticket}` (idempotente; 409 si ya tiene otro número), `GET equipment/:serie`, `GET tickets/:ticket` (exacto). Guía para Julián: `docs/INTEGRACION_TICKETS.md`
 
 ### ✅ Completado (diciembre 15) — v2.9.0
 
@@ -90,7 +97,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 - **Equipment Templates Integration** — Validación de templateId, selector dropdown en formulario de equipos, reference card con datos de plantilla, invalidación de caché `['equipment']`
 - **TemplatesPage Mejorada** — Edit functionality con ícono Pencil, editor dinámico de pares clave-valor para specs, ModalMode pattern (create/editar), validación de claves duplicadas
 
-### ✅ Backend — 12 módulos
+### ✅ Backend — 14 módulos
 
 | Módulo | Endpoints principales |
 |--------|----------------------|
@@ -106,9 +113,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `service-providers` | CRUD completo (admin only) |
 | `users` | CRUD + reset-password + change-password + revoke-sessions |
 | `access-log` | GET list (paginado + filtros), GET summary (admin only) |
+| `integration` | Sólo con `X-Api-Key` (sistema de tickets): GET pending-tickets, PUT history/:id/ticket, GET equipment/:serie, GET tickets/:ticket |
 | `supplies` | GET/POST/PUT categories, GET list/detail, POST crear, PUT editar (incl. baja), POST :id/movements (INGRESO/ENTREGA/AJUSTE), GET movements (registro global), GET export (CSV) |
 
-### ✅ Frontend — 20 rutas (19 páginas)
+### ✅ Frontend — 21 rutas (19 páginas)
 
 | Ruta | Página | Descripción |
 |------|--------|-------------|
@@ -170,8 +178,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 241 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 50 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 259 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 52 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -251,10 +259,10 @@ npm run migrate:v1 # Hace todo: extrae JSON + repara DB + aplica migraciones + i
 - **Ruta de una oficina**: el backend la incluye con `seccion: { include: { edificio: { include: { ciudad: true } } } }` (`RUTA_OFICINA` en `locations.service.ts`); el frontend la arma con `officePath()` de `frontend/src/lib/location-path.ts`. No armar "ciudad › sección" a mano.
 - **Constantes de acciones**: labels, colores y opciones de acciones de historial centralizados en `frontend/src/lib/action-types.ts` (`ACCION_LABEL`, `ACCION_COLOR`, `ACCION_OPTIONS`). No redefinir localmente en pages.
 - **Code splitting**: todas las páginas se cargan con `React.lazy` en `App.tsx`. Si agregás una nueva página, importarla con `lazy(() => import(...))`.
-- **Contraseñas de usuario**: al crear o resetear usuario, el backend genera una contraseña temporal aleatoria (8 chars hex) y la retorna una única vez en la respuesta. El frontend la muestra en un `alert()`. La ficha ya NO se usa como contraseña por defecto.
+- **Contraseñas de usuario**: al crear o resetear usuario, el backend genera una contraseña temporal aleatoria (8 chars hex) y la retorna una única vez en la respuesta. El frontend la muestra con `useNotice` (campo `secret`, para copiarla). La ficha ya NO se usa como contraseña por defecto.
 - **Oficina actual vs asignada**: cada equipo tiene `oficinaId` (dónde está físicamente) y `oficinaAsignadaId` (a qué oficina pertenece). Mantenimiento es sólo ubicación temporal y nunca puede ser la asignada.
 - **SALIDA vs ENTRADA** (equipos):
-  - ENTRADA = `POST /equipment/:id/send-to-support` → mueve físicamente a Mantenimiento y registra `ENVIO_SOPORTE`. La oficina asignada no cambia.
+  - ENTRADA = `POST /equipment/:id/send-to-support` → mueve físicamente a Mantenimiento y registra `ENVIO_SOPORTE`. La oficina asignada no cambia. Exige `ticket` o `sinTicket: true`; sin ticket el registro queda `ticketPendiente` hasta que la integración devuelve el número.
   - SALIDA = `POST /equipment/:id/exit` → desde Mantenimiento vuelve a su oficina asignada: `ASIGNACION` si era NUEVO, si no `RETORNO_SOPORTE`. Si la asignada es Stock queda DISPONIBLE (a revisar).
   - `POST /equipment/:id/transfer` → en Mantenimiento cambia sólo la oficina asignada (`TRANSFERENCIA`); en Stock **asigna**: mueve físicamente a la oficina destino y registra `ASIGNACION`.
   - El backend decide la acción del historial; nunca hardcodearla en el frontend.
@@ -312,7 +320,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
 - **Logger**: Pino con pretty-print en dev, JSON en prod. Cada request loguea método, ruta, status y duración.
 - **Request ID**: cada request recibe un UUID (`X-Request-Id` header). Los errores 500 incluyen el `requestId` en la respuesta (no en prod).
 - **Connection pooling**: pg Pool con `max: 10`, `idleTimeout: 30s`, `connectionTimeout: 5s`.
-- **Health check**: `GET /api/v1/health` devuelve `{ status, timestamp, uptime, memory, db }`.
+- **Health check**: `GET /api/v1/health` (público) devuelve `{ status, version, timestamp, uptime, db }`; 503 si la base no responde.
 - **Performance**: índice compuesto `(equipo_id, fecha DESC)` en Historial para consultas de timeline.
 
 ### Migración DB
@@ -335,6 +343,8 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261215000000_add_edificio` — tabla `edificio`, `seccion.edificio_id` (reemplaza a `ciudad_id`), columnas de edificio en `movimiento_ubicacion`. Crea un edificio "General" por ciudad con secciones y les pasa todas; no toca oficinas
 - v2.7.0:
   - `20261209000100_ensure_deposito_office` — crea la oficina "Depósito" (tipo `DEPOSITO`) sólo si no existe ninguna; si hay una llamada "Depósito"/"Deposito" con otro tipo, la marca. En producción no hace nada
+- v2.10.0:
+  - `20261218000000_ticket_pendiente` — `historial.ticket_pendiente` (boolean, default false, con índice). Aditiva
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
 
 ---
@@ -342,7 +352,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
 ## Estructura clave
 
 ```
-PROSEGIT/
+PROSEGUIT/
 ├── CLAUDE.md                          # ← este archivo
 ├── README.md                          # Documentación pública
 ├── docker-compose.yml                 # PostgreSQL en puerto 5433
@@ -352,18 +362,18 @@ PROSEGIT/
 │
 ├── backend/
 │   ├── prisma/
-│   │   ├── schema.prisma              # ← Modelo de datos completo (22 modelos, 9 enums)
+│   │   ├── schema.prisma              # ← Modelo de datos completo (23 modelos, 9 enums)
 │   │   ├── seed.ts                    # Usuarios iniciales (admin 9999, técnico 7844)
 │   │   ├── migrate-v1.ts              # Script migración datos de seguit v1
 │   │   └── migrations/20260322153214_init/  # Migración inicial (schema base)
 │   │   └── migrations/20260328173932_add_estado_nuevo/  # Agrega NUEVO al enum estado_equipo
 │   │   └── migrations/20260328200000_add_asignacion_accion/  # Agrega ASIGNACION al enum accion_tipo
-│   │   └── migrations/…                # 29 en total (ver "Migración DB")
+│   │   └── migrations/…                # 32 en total (ver "Migración DB")
 │   ├── prisma.config.ts               # Config Prisma 7 con adapter pg
 │   └── src/
 │       ├── index.ts                   # Punto de entrada Express
 │       ├── config/                    # env.ts (JWT_SECRET, DB URL, PORT)
-│       ├── middleware/                # auth.ts, validate.ts, error-handler.ts, request-id.ts
+│       ├── middleware/                # auth.ts, integration-key.ts, validate.ts, error-handler.ts, request-id.ts
 │       ├── utils/                     # prisma.ts (pooling), pagination.ts, equipment-status.ts, logger.ts
 │       ├── scripts/                   # Scripts a mano (pasar-nuevos-a-stock, audit-data, reparar-datos, limpiar-fotos, reorganizar-ubicaciones); en prod: node dist/scripts/…
 │       └── modules/                   # Un directorio por dominio (ver tabla arriba)
@@ -388,11 +398,11 @@ PROSEGIT/
 │       │   ├── location-path.ts       # officePath(): "Ciudad › Edificio › Sección › Oficina"
 │       │   ├── supply-movements.ts    # Labels de movimientos de insumos, pluralUnidad, formatFecha
 │       │   └── label-sheet.ts         # Geometría de las hojas A4 de 33 etiquetas (mm, grilla, slots)
-│       ├── hooks/                     # useEquipment, useLocations, useHistory, useLoans, useUsers, useDashboard, usePageTitle, useLicenses, useAccessLog, useSupplies
-│       ├── components/layout/         # Sidebar.tsx, Header.tsx, MainLayout.tsx
-│       ├── components/                # LocationCascadeSelect.tsx, dashboard/, supplies/ (modales + tabla de movimientos)
-│       ├── components/ui/             # DataTable.tsx (tabla + paginación reutilizable), StatusBadge.tsx
-│       ├── pages/                     # 18 páginas (ver tabla arriba)
+│       ├── hooks/                     # Uno por dominio (useEquipment, useLocations, useSupplies, useEquipmentTypes…) + useRowLink, useEscapeKey, usePageTitle
+│       ├── components/layout/         # Sidebar.tsx, Header.tsx, MainLayout.tsx, CommandPalette.tsx (Ctrl+K)
+│       ├── components/                # LocationCascadeSelect.tsx, EditChanges.tsx, dashboard/ (widgets), locations/ (MergeOfficeDialog), supplies/ (modales + tabla de movimientos)
+│       ├── components/ui/             # DataTable.tsx (tabla + paginación reutilizable), StatusBadge.tsx, TypeBadge.tsx, ExportButton.tsx
+│       ├── pages/                     # 19 páginas (ver tabla arriba)
 │       └── styles/                    # variables.css, reset.css, globals.css
 │
 └── packages/shared/src/
@@ -409,7 +419,7 @@ PROSEGIT/
 
 **Acciones:** `Historial` (accion: CREACION | ASIGNACION | EDICION | TRANSFERENCIA | ENVIO_SOPORTE | RETORNO_SOPORTE | PRESTAMO | DEVOLUCION | CAMBIO_ESTADO | ENVIO_SERVICIO_EXTERNO | RETORNO_SERVICIO_EXTERNO | FOTO_AGREGADA | FOTO_ELIMINADA)
 
-**Otros:** `Prestamo`, `EnvioServicio`, `ServicioExterno`, `Usuario` (rol: ADMIN | TECNICO), `Funcionario`, `RefreshToken`, `Licencia`, `CategoriaInsumo` → `Insumo` → `MovimientoInsumo` (tipo: INGRESO | ENTREGA | AJUSTE)
+**Otros:** `Prestamo`, `EnvioServicio`, `ServicioExterno`, `Usuario` (rol: ADMIN | TECNICO), `Funcionario`, `RefreshToken`, `RegistroAcceso`, `EquipoImagen`, `MovimientoUbicacion`, `Licencia`, `CategoriaInsumo` → `Insumo` → `MovimientoInsumo` (tipo: INGRESO | ENTREGA | AJUSTE)
 
 ---
 
@@ -544,6 +554,8 @@ docker compose -f docker-compose.prod.yml exec backend npx tsx prisma/seed.ts
 
 Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma migrate deploy`).
 
+`INTEGRATION_API_KEY` es opcional: vacía, la API de integración responde 503; para habilitarla, una clave aleatoria de 32+ caracteres (`openssl rand -hex 32`) que se le pasa al sistema de tickets. Ver `docs/INTEGRACION_TICKETS.md`.
+
 `CORS_ALLOWED_ORIGINS` es opcional y normalmente va vacía: nginx sirve la SPA y hace proxy de `/api` en el mismo origen, y el backend lo reconoce comparando `Origin` contra `Host`. Solo se completa si el frontend pasa a servirse desde otro dominio.
 
 ### Actualizar a una versión nueva
@@ -552,7 +564,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.10.0 (habilitar `INTEGRATION_API_KEY`). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -591,3 +603,4 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
 - [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/edificio/sección/oficina con contadores de equipos por nodo
 - [ ] **Reorganizar producción por edificio** — hoy todo está en `Mercedes › General › General` (y General en Agraciada y Cardona). Ramiro lo acomoda desde Ubicaciones: crear edificios y secciones, "Mover oficina" en cada una y borrar los General que queden vacíos. Alternativa masiva: script `reorganizar-ubicaciones` (planilla)
+- [ ] **Integración con Redmine** — Julián arma un programa aparte que conecta Redmine (tickets) con PROSEGUIT. Del lado de PROSEGUIT está listo en v2.10.0 (ENTRADA con ticket + `/api/v1/integration`, ver `docs/INTEGRACION_TICKETS.md`). Falta: desplegar, generar `INTEGRATION_API_KEY` y pasársela, y que su programa cree los tickets de las entradas pendientes

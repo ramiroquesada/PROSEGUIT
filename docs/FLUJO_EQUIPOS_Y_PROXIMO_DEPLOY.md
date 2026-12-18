@@ -1,5 +1,7 @@
 # Flujo de equipos y próximo deploy
 
+> **Documento histórico (septiembre de 2026; el corte desde v1 ya se hizo).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../CLAUDE.md); ver [docs/README.md](README.md).
+
 ## Regla funcional
 
 PROSEGUIT guarda dos ubicaciones distintas:

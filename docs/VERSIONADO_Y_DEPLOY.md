@@ -2,7 +2,7 @@
 
 ## Versión actual
 
-La versión preparada es **2.9.0**. Se muestra como `v2.9.0` en la barra lateral y en la pantalla de ingreso. El backend también la informa en `GET /api/v1/health`.
+La versión preparada es **2.10.0**. Se muestra como `v2.10.0` en la barra lateral y en la pantalla de ingreso. El backend también la informa en `GET /api/v1/health`.
 
 La versión de la aplicación debe coincidir en:
 
@@ -54,9 +54,11 @@ curl http://localhost/api/v1/health
 
 En una instalación nativa con el backend expuesto directamente en su puerto predeterminado se usa `curl http://localhost:3001/api/v1/health`.
 
-La respuesta debe incluir `"status":"ok"` y la versión del release (hoy `"version":"2.9.0"`). La barra lateral también debe mostrar esa versión. Luego conviene probar ingreso, apertura de un equipo, ENTRADA, SALIDA y cambio de oficina con un equipo de prueba controlado.
+La respuesta debe incluir `"status":"ok"` y la versión del release (hoy `"version":"2.10.0"`). La barra lateral también debe mostrar esa versión. Luego conviene probar ingreso, apertura de un equipo, ENTRADA, SALIDA y cambio de oficina con un equipo de prueba controlado.
 
-## Paso único posterior al deploy del control de stock
+## Paso único posterior al deploy del control de stock (v2.4.0, ya aplicado)
+
+> Histórico: se corrió en producción el 18/11/2026. Se deja como referencia del script.
 
 La versión que incorpora el Stock no mueve ningún equipo existente: sólo agrega columnas y tipos, y crea la oficina "Stock disponible". Los equipos NUEVO que quedaron en espera en Mantenimiento con el flujo anterior se pasan a Stock **a mano, una sola vez**, después de que `deploy.sh` terminó bien:
 
@@ -75,7 +77,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec backen
 
 ## Rollback
 
-Si el servicio no arranca y todavía no se realizaron movimientos con la versión nueva, volver a la imagen o commit anterior y conservar el backup. Si ya hubo ENTRADAS, SALIDAS o cambios de asignación, seguir el procedimiento de rollback de [Flujo de equipos y próximo deploy](FLUJO_EQUIPOS_Y_PROXIMO_DEPLOY.md), porque el estado de la base ya puede depender del modelo nuevo.
+Si el servicio no arranca y todavía no se realizaron movimientos con la versión nueva, volver a la imagen o commit anterior y conservar el backup. Si la versión nueva tenía migraciones y ya hubo movimientos con ella, el código anterior puede no entender la base: la vuelta atrás correcta es restaurar el backup que `deploy.sh` tomó antes de actualizar (ver "Restaurar un backup" más abajo), sabiendo que se pierde lo cargado desde entonces. Las migraciones de este proyecto son aditivas, así que si la versión no tenía migraciones alcanza con volver al commit anterior.
 
 ## Backups diarios
 

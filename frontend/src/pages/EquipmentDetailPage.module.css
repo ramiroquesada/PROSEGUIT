@@ -1192,5 +1192,55 @@
   font-weight: 600;
 }
 
+/* Ticket que todavía no creó el sistema de tickets */
+.timelineTicket[data-pending] {
+  background: var(--color-warning-subtle);
+  color: var(--color-warning-hover);
+}
+
+/* ENTRADA: pregunta obligatoria por el ticket */
+.ticketQuestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  border: none;
+}
+
+.ticketChoices {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.ticketChoice {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+
+  &[data-selected] {
+    border-color: var(--color-primary);
+    background: var(--color-primary-subtle);
+    font-weight: 600;
+  }
+
+  & input { accent-color: var(--color-primary); }
+}
+
+.ticketHint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+}
+
 /* Los atajos a Préstamos son links con el mismo aspecto que los botones de acción */
 a.heroActionBtn { text-decoration: none; }

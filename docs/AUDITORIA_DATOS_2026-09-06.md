@@ -1,5 +1,7 @@
 # PROSEGUIT — Auditoría inicial de integridad de datos
 
+> **Documento histórico (septiembre de 2026).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../CLAUDE.md); ver [docs/README.md](README.md).
+
 **Fecha:** 6 de septiembre de 2026  
 **Método:** auditor de solo lectura `npm run audit:data --workspace=backend`  
 **Estado:** no se modificó ningún registro.

@@ -1,5 +1,7 @@
 # PROSEGUIT — Plan integral de estabilización, mejora y puesta en producción
 
+> **Documento histórico (septiembre de 2026).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../CLAUDE.md); ver [docs/README.md](README.md).
+
 **Versión inicial:** 6 de septiembre de 2026  
 **Estado del documento:** borrador de trabajo basado en auditoría técnica y funcional inicial  
 **Objetivo:** llevar PROSEGUIT desde su estado actual a una operación productiva segura, verificable y mantenible, sin perder la posibilidad de seguir mejorándolo.

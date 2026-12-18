@@ -1,5 +1,7 @@
 # Equipment Templates Design Spec
 
+> **Documento histórico (2026-04-14).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 **Date:** 2026-04-14  
 **Status:** Implemented  
 **Branch:** feat/equipment-templates

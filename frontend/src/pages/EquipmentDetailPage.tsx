@@ -38,11 +38,13 @@ interface ActionState {
   servicioId: string;
   // Pase a stock / marcar listo
   condicion: string;
+  // ENTRADA: ¿hay un ticket relacionado? ('' = sin responder)
+  tieneTicket: '' | 'si' | 'no';
 }
 
 const INITIAL_ACTION: ActionState = {
   type: 'transfer', motivo: '', comentario: '', ticket: '', diagnostico: '',
-  ciudadId: '', edificioId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '',
+  ciudadId: '', edificioId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '', tieneTicket: '',
 };
 
 // ── Acciones disponibles por estado ───────────────────────────────────────
@@ -469,7 +471,13 @@ export default function EquipmentDetailPage() {
           break;
         case 'entrada':
           if (!maintenanceOffice) { setActionError('No se encontró la oficina de Mantenimiento en el sistema'); return; }
-          await supportMutation.mutateAsync(base);
+          if (!action.tieneTicket) { setActionError('Indicá si hay un ticket relacionado'); return; }
+          if (action.tieneTicket === 'si' && !base.ticket) { setActionError('Ingresá el número de ticket'); return; }
+          await supportMutation.mutateAsync(
+            action.tieneTicket === 'si'
+              ? base
+              : { ...base, ticket: undefined, sinTicket: true },
+          );
           break;
         case 'service':
           if (!action.servicioId) { setActionError('Seleccioná el servicio externo'); return; }
@@ -930,6 +938,9 @@ export default function EquipmentDetailPage() {
                       {entry.ticket && (
                         <span className={styles.timelineTicket}><Ticket size={11} /> Ticket {entry.ticket}</span>
                       )}
+                      {!entry.ticket && entry.ticketPendiente && (
+                        <span className={styles.timelineTicket} data-pending title="Se registró sin ticket: lo crea el sistema de tickets"><Ticket size={11} /> Ticket pendiente</span>
+                      )}
                       {entry.metadata?.cambios && <EditChanges cambios={entry.metadata.cambios} />}
                       {(entry.oficinaOrigen || entry.oficinaDestino) && (
                         <p className={styles.timelineUbicacion}>
@@ -1098,7 +1109,7 @@ export default function EquipmentDetailPage() {
                     placeholder="Observaciones opcionales..."
                   />
                 </div>
-                {action.type !== 'reservar' && (
+                {action.type !== 'reservar' && action.type !== 'entrada' && (
                   <div className={styles.field}>
                     <label className={styles.label}>Nº de ticket</label>
                     <input
@@ -1113,6 +1124,41 @@ export default function EquipmentDetailPage() {
                   </div>
                 )}
               </div>
+
+              {/* ENTRADA: siempre se pregunta por el ticket. Sin ticket, lo crea el sistema de tickets */}
+              {action.type === 'entrada' && (
+                <fieldset className={styles.ticketQuestion}>
+                  <legend className={styles.label}>¿Hay un ticket relacionado?</legend>
+                  <div className={styles.ticketChoices}>
+                    <label className={styles.ticketChoice} data-selected={action.tieneTicket === 'si' || undefined}>
+                      <input type="radio" name="tieneTicket" value="si" checked={action.tieneTicket === 'si'} onChange={handleActionChange} />
+                      Sí, tiene ticket
+                    </label>
+                    <label className={styles.ticketChoice} data-selected={action.tieneTicket === 'no' || undefined}>
+                      <input type="radio" name="tieneTicket" value="no" checked={action.tieneTicket === 'no'} onChange={handleActionChange} />
+                      No hay ticket
+                    </label>
+                  </div>
+                  {action.tieneTicket === 'si' && (
+                    <input
+                      type="text"
+                      name="ticket"
+                      value={action.ticket}
+                      onChange={handleActionChange}
+                      className={styles.input}
+                      placeholder="Nº de ticket"
+                      aria-label="Nº de ticket"
+                      maxLength={50}
+                      autoFocus
+                    />
+                  )}
+                  {action.tieneTicket === 'no' && (
+                    <p className={styles.ticketHint}>
+                      <Ticket size={13} /> Queda pendiente y el ticket se crea automáticamente en el sistema de tickets.
+                    </p>
+                  )}
+                </fieldset>
+              )}
 
               <div className={styles.modalActions}>
                 <button type="button" className={styles.cancelBtn} onClick={closeAction}>Cancelar</button>

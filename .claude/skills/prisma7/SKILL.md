@@ -53,7 +53,7 @@ const equipo = await prisma.equipo.findUnique({
   where: { id },
   include: {
     tipoEquipo: true,
-    oficina: { include: { seccion: { include: { ciudad: true } } } },
+    oficina: { include: RUTA_OFICINA }, // seccion › edificio › ciudad (locations.service.ts)
     historial: { orderBy: { fecha: 'desc' }, take: 20 }
   }
 });
@@ -75,9 +75,9 @@ const equipos = await prisma.equipo.findMany({
   orderBy: { serie: 'desc' }
 });
 
-// Transaccion para acciones atomicas
+// Transaccion para acciones atomicas (en el código real, además, pg_advisory_xact_lock por equipo)
 await prisma.$transaction(async (tx) => {
-  await tx.equipo.update({ where: { id }, data: { estado: 'EN_REPARACION', oficinaId: soporteId } });
+  await tx.equipo.update({ where: { id }, data: { estado: 'EN_REPARACION', oficinaId: mantenimientoId } });
   await tx.historial.create({ data: { equipoId: id, accion: 'ENVIO_SOPORTE', motivo, usuarioId } });
 });
 ```

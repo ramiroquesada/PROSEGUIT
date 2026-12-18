@@ -2,6 +2,19 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.10.0] - 2026-12-18
+
+### Agregado
+
+- **ENTRADA con ticket obligatorio**: al dar entrada a un equipo, la app pregunta "¿Hay un ticket relacionado?". Con "Sí" se escribe el número; con "No hay ticket" la entrada queda pendiente y el sistema de tickets la crea automáticamente. En el historial se ve "Ticket pendiente" hasta que llega el número.
+- **API de integración** para el sistema de tickets (Redmine), con clave propia (`X-Api-Key`, variable `INTEGRATION_API_KEY`) en lugar de usuario y contraseña: lista de entradas sin ticket, devolución del número creado, ficha de un equipo por serie y búsqueda exacta por ticket. Detalle en `docs/INTEGRACION_TICKETS.md`. Sin la clave configurada, la integración queda apagada.
+
+### Cambiado
+
+- La API rechaza una ENTRADA (`POST /equipment/:id/send-to-support`) que no traiga ticket ni `sinTicket: true`.
+- Migración `20261218000000_ticket_pendiente`: columna `historial.ticket_pendiente` (falso para todo lo existente). Se aplica sola al arrancar el backend.
+- Documentación puesta al día: README, CLAUDE.md, AGENTS.md, agentes de Claude e índice de `docs/` con los documentos históricos marcados.
+
 ## [2.9.0] - 2026-12-15
 
 ### Agregado

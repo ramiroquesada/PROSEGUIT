@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.1
+# PROSEGUIT v2.10.0
 
 **Sistema de Gestión de Inventario IT**
 
@@ -15,18 +15,37 @@
 
 ---
 
-> PROSEGUIT reemplaza al sistema heredado "seguit v1" (PHP/MySQL). Gestiona equipos informáticos distribuidos en múltiples oficinas, con historial completo de movimientos, préstamos, envíos a servicio técnico y trazabilidad total de cada equipo.
+> PROSEGUIT reemplaza al sistema heredado "seguit v1" (PHP/MySQL). Gestiona los equipos informáticos de la Intendencia distribuidos en ciudades, edificios, secciones y oficinas, con historial completo de movimientos, stock, préstamos, servicio técnico externo, licencias e insumos.
+>
+> **En producción:** v2.9.0 (desplegada el 15/12/2026). **Preparada:** v2.10.0 (ENTRADA con ticket e integración con Redmine). Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## Dónde está cada cosa
+
+| Documento | Para qué |
+|-----------|----------|
+| [README.md](README.md) | Este archivo: qué es, cómo levantarlo, mapa de la API |
+| [CLAUDE.md](CLAUDE.md) | Documentación técnica completa: reglas de negocio, convenciones, migraciones, estructura. **Es la referencia principal para desarrollar** (y la que leen los agentes de IA) |
+| [AGENTS.md](AGENTS.md) | Instrucciones cortas para agentes de IA (sobre todo para deployar) |
+| [CHANGELOG.md](CHANGELOG.md) | Historial de versiones |
+| [docs/VERSIONADO_Y_DEPLOY.md](docs/VERSIONADO_Y_DEPLOY.md) | Cómo se arma una versión, se despliega y se vuelve atrás |
+| [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md) | API para el sistema de tickets (Redmine): entradas sin ticket, devolución del número, consultas |
+| [docs/README.md](docs/README.md) | Índice de `docs/`: qué documentos están vigentes y cuáles son históricos |
+| `.claude/agents/`, `.claude/skills/` | Agentes y skills de Claude Code para este proyecto (API, CSS, migración, DB, tests) |
 
 ---
 
 ## Capturas de pantalla
+
+> Las capturas son de versiones anteriores: Ubicaciones hoy tiene cuatro columnas (con Edificio) y la ficha suma Pasar a stock y Mandar a depósito.
 
 <details open>
 <summary><strong>Dashboard</strong></summary>
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-*Resumen ejecutivo con contadores en tiempo real, saludo personalizado según hora del día y feed de actividad reciente con acceso directo a cada equipo.*
+*Contadores en tiempo real (incluido el stock), alertas y actividad reciente con acceso directo a cada equipo.*
 
 </details>
 
@@ -35,7 +54,7 @@
 
 ![Listado de equipos](docs/screenshots/equipment-list.png)
 
-*Tabla completa con búsqueda debounced, filtros en cascada (ciudad → sección → oficina), chips de filtros activos, columnas ordenables y paginación configurable con selector arriba y abajo.*
+*Búsqueda, filtros en cascada (ciudad → edificio → sección → oficina), columnas ordenables, paginación y exportación a CSV.*
 
 </details>
 
@@ -44,16 +63,16 @@
 
 ![Ficha de equipo](docs/screenshots/equipment-detail.png)
 
-*Datos del equipo, estado derivado por ubicación, acciones disponibles (SALIDA / ENTRADA / baja / servicio externo) y timeline completo de historial.*
+*Datos del equipo, estado derivado por ubicación, acciones (ENTRADA, SALIDA, asignar, pasar a stock, mandar a depósito, servicio externo, préstamo), fotos, licencias e historial.*
 
 </details>
 
 <details>
-<summary><strong>Árbol de ubicaciones</strong></summary>
+<summary><strong>Ubicaciones</strong></summary>
 
-![Árbol de ubicaciones](docs/screenshots/locations.png)
+![Ubicaciones](docs/screenshots/locations.png)
 
-*Árbol jerárquico Ciudad → Sección → Oficina con CRUD inline y panel lateral que muestra los equipos de la oficina seleccionada.*
+*Columnas Ciudad › Edificio › Sección › Oficina con CRUD, mover y unificar oficinas, y panel con los equipos de la oficina seleccionada.*
 
 </details>
 
@@ -62,7 +81,7 @@
 
 ![Historial global](docs/screenshots/history.png)
 
-*Registro de auditoría completo con filtros por tipo de acción y rango de fechas. Badges de color por tipo de acción, click en fila navega al equipo.*
+*Registro de auditoría con filtros por acción, fechas y texto (serie, motivo, ticket).*
 
 </details>
 
@@ -71,7 +90,7 @@
 
 ![Préstamos](docs/screenshots/loans.png)
 
-*Registro de préstamos por número de serie y devolución con identificación del funcionario solicitante.*
+*Préstamos por número de serie, devolución prevista, filtro de vencidos y devolución.*
 
 </details>
 
@@ -81,26 +100,23 @@
 
 | Módulo | Descripción |
 |--------|-------------|
-| **Inventario** | Búsqueda debounced, filtros en cascada, ordenamiento, paginación configurable |
-| **Estado por ubicación** | El estado del equipo se deriva del tipo de la oficina donde está — sin inconsistencias de DB |
-| **Estado NUEVO** | Equipos recién ingresados quedan en NUEVO (dentro del Stock) hasta ser asignados a una oficina |
-| **Stock de equipos** | Oficina "Stock disponible" con los equipos listos para entregar, agrupados por tipo, etapas *A revisar* / *Listo*, días en stock, condición (Bueno / Con detalles / Solo para repuestos) y botón **Pasar a stock** en la ficha |
-| **Insumos** | Catálogo abierto por categorías para lo que no tiene número de serie (cables, pilas, periféricos…): ingresos, entregas a oficina/persona/equipo, ajustes por conteo y registro de movimientos |
-| **Historial de auditoría** | Toda acción registra motivo, técnico, ubicación origen/destino y timestamp |
-| **Acciones de equipo** | ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina, pasar a stock, servicio externo. El descarte es ENTRADA → asignada Depósito → SALIDA |
-| **Lógica de acciones** | El tipo de acción en SALIDA se determina automáticamente según el estado del equipo |
-| **Préstamos** | Salida y devolución con identificación de funcionario y técnico responsable |
-| **Licencias de software** | CRUD completo, estado derivado (VIGENTE/POR_VENCER/VENCIDA), resumen por software, sección en ficha de equipo |
-| **Ubicaciones** | Árbol 3 niveles (Ciudad › Sección › Oficina) con CRUD y panel de equipos |
-| **Dashboard en tiempo real** | Contadores e historial se actualizan sin recargar la página tras cada acción |
-| **Plantillas de modelo** | Especificaciones técnicas reutilizables, editor dinámico de pares clave-valor, asignación opcional a equipos |
-| **Selector de plantillas** | Dropdown en formulario de equipos que filtra por tipo, muestra datos de referencia y auto-rellena el campo Modelo con el nombre de la plantilla |
-| **Servicios externos** | Envío a reparación con proveedor, diagnóstico y fecha de retorno |
-| **Usuarios y roles** | ADMIN gestiona todos los usuarios; TECNICO gestiona ubicaciones, plantillas y su propio usuario |
-| **Carga masiva** | Creación de N equipos en un solo formulario: campos compartidos + series correlativas editables por fila, validación de duplicados y abort en primer error |
-| **Fotos de equipos** | Galería de imágenes múltiples por equipo, subida directa desde móvil o escritorio |
-| **Auth JWT** | Access token (15 min) + refresh token (7 días) con **rotación automática** |
-| **Seguridad** | Security headers (X-Frame-Options, CSP, etc.), rutas admin protegidas |
+| **Inventario** | Búsqueda, filtros en cascada, ordenamiento, paginación, exportación CSV, búsqueda global con Ctrl+K |
+| **Estado por ubicación** | El estado del equipo se deriva del **tipo** de la oficina donde está, no del campo guardado en la base |
+| **Oficina actual y asignada** | Cada equipo sabe dónde está físicamente y a qué oficina pertenece |
+| **Acciones de equipo** | ENTRADA (a Mantenimiento), SALIDA (vuelve a su asignada), asignar desde Stock, pasar a stock, mandar a depósito (descarte), servicio externo, préstamo. Cada acción acepta un **número de ticket**; en la ENTRADA es obligatorio responder si hay ticket |
+| **Stock de equipos** | Oficina única "Stock disponible": equipos listos para entregar por tipo, etapas *A revisar* / *Listo*, días en stock, condición y reserva para una oficina |
+| **Insumos** | Lo que no tiene número de serie (cables, pilas, periféricos…): ingresos, entregas, ajustes por conteo, stock mínimo |
+| **Historial de auditoría** | Toda acción registra motivo, técnico, ticket, ubicación origen/destino y fecha; las ediciones guardan el antes → después |
+| **Ubicaciones** | Cuatro niveles: Ciudad › Edificio › Sección › Oficina. Mover secciones y oficinas y unificar oficinas, con registro de cada movimiento |
+| **Préstamos** | Por número de serie, con funcionario, devolución prevista y vencidos |
+| **Licencias de software** | Por equipo, con estado derivado (VIGENTE / POR_VENCER / VENCIDA) y resumen por software |
+| **Alertas** | En el dashboard, con contador en el menú: préstamos vencidos, insumos en mínimo, licencias y garantías por vencer, fin de vida |
+| **Plantillas y tipos** | Plantillas de modelo con especificaciones; tipos de equipo administrables |
+| **Carga masiva y etiquetas** | Alta de N equipos con series correlativas; impresión de etiquetas numeradas en hojas A4 de 33 |
+| **Hoja de entrega** | Imprimible desde la ficha, con espacio para firmas |
+| **Usuarios y accesos** | Roles ADMIN / TECNICO, registro de accesos, bloqueo tras 5 intentos fallidos, cierre de sesiones |
+| **Auth** | JWT access (15 min) + refresh con rotación; **todas las sesiones vencen a las 00:00** (hora de Uruguay) |
+| **Integración con tickets** | API con clave propia para que el sistema de tickets (Redmine) cree los tickets de las ENTRADAS sin ticket y devuelva el número |
 
 ---
 
@@ -117,11 +133,11 @@
 | **Frontend** | React + TypeScript + Vite | 19.2 / 5.9 / 8.0 |
 | **Routing** | React Router | 7.13 |
 | **Estado servidor** | TanStack Query | 5.94 |
-| **UI** | CSS Modules + nesting nativo + custom properties | — |
+| **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
-| **Logging** | Pino (structured JSON) + request-id middleware | 10.x |
-| **Tests** | Vitest (unitarios e integración) | 4.x |
-| **Dev** | Docker Compose | — |
+| **Logging** | Pino + request-id | 10.x |
+| **Tests** | Vitest (259 unitarios, 52 de integración) | 4.x |
+| **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`
 
@@ -137,147 +153,84 @@
 
 ## Desarrollo local
 
-### Opción 1: Setup automático (recomendado)
+### Opción 1: setup automático
 
 ```bash
-# 1. Clonar el repositorio
 git clone https://github.com/ramiroquesada/PROSEGUIT.git
 cd PROSEGUIT
-
-# 2. Ejecutar setup (crea .env, instala dependencias, levanta DB)
-node setup.js
+node setup.js        # crea .env, instala dependencias y levanta la base
 ```
 
-### Opción 2: Setup manual (paso a paso)
+### Opción 2: paso a paso
 
 ```bash
-# 1. Clonar el repositorio
 git clone https://github.com/ramiroquesada/PROSEGUIT.git
 cd PROSEGUIT
 
-# 2. Copiar archivo de variables de entorno
 cp .env.example .env
 cp .env backend/.env
 
-# 3. Instalar todas las dependencias (backend + frontend + shared)
-npm install
-
-# 4. Levantar la base de datos
-npm run db:up
-
-# 5. Aplicar migraciones
-npm run db:migrate
-
-# 6. Cargar usuarios iniciales
-npm run db:seed
-
-# 7. Iniciar servidores de desarrollo
-npm run dev
+npm install          # backend + frontend + shared
+npm run db:up        # PostgreSQL en Docker, puerto 5433
+npm run db:migrate   # aplica migraciones
+npm run db:seed      # usuarios iniciales y oficinas del sistema
+npm run dev          # backend :3001 + frontend :5173
 ```
-
-### Con migración de datos (seguit v1)
-
-Si tienes un dump SQL de seguit v1 (`db_seguit1.sql`), reemplaza el paso **6** anterior:
-
-```bash
-# En lugar de npm run db:seed, ejecutar:
-npm run migrate:v1
-```
-
-Este comando:
-- Extrae los datos del dump SQL
-- Detecta y repara automáticamente cualquier inconsistencia en la base de datos
-- Migra todos los equipos, historial, usuarios, ubicaciones, préstamos y servicios
-- Crea automáticamente usuarios con contraseña temporal
-
-La aplicación estará disponible en:
 
 | Servicio | URL |
 |----------|-----|
 | Frontend | http://localhost:5173 |
 | Backend API | http://localhost:3001/api/v1 |
 
-**Credenciales por defecto (después de `npm run db:seed`):**
-- Admin: `9999` / `admin123`
-- Técnico: `7844` / `7844`
+**Credenciales de desarrollo** (sólo local, después de `npm run db:seed`):
+
+| Rol | Ficha | Contraseña |
+|-----|-------|------------|
+| ADMIN | `9999` | `admin123` |
+| TECNICO | `7844` | `7844` |
+
+Al crear o resetear un usuario desde la app se genera una contraseña temporal aleatoria que se muestra una sola vez; hay que cambiarla en el primer ingreso.
+
+> La base de desarrollo arranca vacía. Los datos reales sólo están en el servidor de producción; no se copian al repositorio.
 
 ---
 
-## Comandos disponibles
+## Comandos
 
 ```bash
 # Desarrollo
-npm run dev              # Backend (:3001) + Frontend (:5173) simultáneamente
+npm run dev              # Backend (:3001) + Frontend (:5173)
 npm run dev:backend      # Solo backend
 npm run dev:frontend     # Solo frontend
 
-# Tests unitarios (no requiere base de datos)
-npm test                 # Corre los tests unitarios del backend (Vitest)
-npm run release:check   # Versiones, build, tests unitarios e integración
+# Tests
+npm test                                # Unitarios del backend (no requieren base)
+cd backend && npm run test:integration  # Integración (base temporal; requiere npm run db:up)
+npm run release:check                   # Versiones + build + unitarios + integración
 
 # Base de datos
-npm run db:up            # Levanta PostgreSQL en Docker (puerto 5433)
+npm run db:up            # Levanta PostgreSQL (puerto 5433)
 npm run db:down          # Detiene PostgreSQL
-npm run db:migrate       # Aplica migraciones de Prisma
-npm run db:studio        # Abre Prisma Studio (explorador visual)
-npm run db:seed          # Crea usuarios admin (9999) y técnico (7844)
+npm run db:migrate       # Aplica migraciones
+npm run db:studio        # Prisma Studio
+npm run db:seed          # Usuarios admin (9999) y técnico (7844)
 
-# Migración desde seguit v1
-npm run migrate:v1       # Extrae, repara, valida e importa datos de db_seguit1.sql
+# Migración desde seguit v1 (histórico: ya se hizo el corte)
+npm run migrate:v1       # Borra los datos existentes e importa db_seguit1.sql
 ```
 
-### Detalles de la migración v1
-
-**Requisitos:**
-- Tener `db_seguit1.sql` en la **raíz del proyecto**
-- PostgreSQL corriendo: `npm run db:up`
-
-**Qué hace `npm run migrate:v1`:**
-1. Extrae datos del dump SQL a `export_datos_v1.json`
-2. Detecta y repara automáticamente inconsistencias de schema (ej: enums mal aplicados)
-3. Aplica migraciones pendientes
-4. Limpia datos existentes (equipos, historial, usuarios, etc.)
-5. Importa todos los datos:
-   - 1,300+ equipos, conservando por separado su oficina asignada y su ubicación temporal
-   - 4,200+ registros de historial completo
-   - 100+ ubicaciones (Ciudad › Sección › Oficina)
-   - 35+ tipos de equipo
-   - Usuarios (con `forcePasswordChange=true`, excepto admin 9999)
-   - Funcionarios y servicios externos
-   - Préstamos activos e históricos
-
-**Detalles técnicos:**
-- Mapea acciones de historial de v1 a PROSEGUIT v2
-- Mapea tipos de equipo automáticamente
-- Interpreta `ubicacion` como oficina asignada y `ubicacion_tmp` como ubicación actual
-- Registra como anomalía toda ubicación temporal que no pueda resolver, sin inventar correcciones
-- Genera contraseñas temporales para usuarios migrados
-- Reporta datos omitidos y razones (ej: referencias a equipos eliminados)
+> ⚠️ `migrate:v1` borra todo antes de importar. Nunca correrlo contra producción. Detalle completo en [CLAUDE.md](CLAUDE.md#migración-de-datos-desde-seguit-v1).
 
 ---
 
 ## Deploy en producción
 
-Para levantar o actualizar la aplicación en un servidor con Docker:
-
 ```bash
-# 1. Copiar y completar las variables de entorno
-cp .env.production.example .env.production
-# Editar .env.production: POSTGRES_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET
-
-# 2. Desplegar de forma repetible: backup, actualización de main,
-#    reconstrucción, migraciones y health check
-./scripts/deploy.sh
-
-# 3. Cargar usuarios iniciales (solo la primera vez)
-docker compose -f docker-compose.prod.yml exec backend npx tsx prisma/seed.ts
+cp .env.production.example .env.production   # sólo la primera vez: completar secretos
+./scripts/deploy.sh                          # backup, pull de main, rebuild, migraciones, health check
 ```
 
-Las migraciones de base de datos se aplican automáticamente al iniciar. El frontend se sirve desde nginx en el puerto 80 y hace proxy de `/api` al backend. El script no permite desplegar si no consigue un backup válido de PostgreSQL y `uploads/`; para una instalación inicial sin datos se usa `./scripts/deploy.sh --first-deploy`.
-
-Para el próximo corte desde SEGUIT v1, seguir el procedimiento de [flujo de equipos y deploy](docs/FLUJO_EQUIPOS_Y_PROXIMO_DEPLOY.md). No debe reutilizarse la copia de datos de desarrollo como fuente definitiva.
-
-El número de release, el procedimiento para aumentarlo y la comprobación posterior están en [versionado y despliegue](docs/VERSIONADO_Y_DEPLOY.md).
+Las migraciones se aplican solas al arrancar el backend. nginx sirve el frontend en el puerto 80 y hace proxy de `/api` y `/uploads` al backend. El procedimiento completo, el rollback y los pasos por versión están en [docs/VERSIONADO_Y_DEPLOY.md](docs/VERSIONADO_Y_DEPLOY.md) y [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -286,54 +239,39 @@ El número de release, el procedimiento para aumentarlo y la comprobación poste
 ```
 PROSEGUIT/
 ├── backend/
-│   ├── Dockerfile                         # Imagen de producción (compila con tsc, corre node dist/)
-│   ├── vitest.config.ts                   # Config de tests
+│   ├── Dockerfile                  # Compila con tsc, corre node dist/
 │   ├── prisma/
-│   │   ├── schema.prisma                  # Modelo de datos (22 modelos, 9 enums)
-│   │   ├── seed.ts                        # Usuarios iniciales
-│   │   ├── migrate-v1.ts                  # Migración desde seguit v1
-│   │   └── migrations/
+│   │   ├── schema.prisma           # 23 modelos, 9 enums
+│   │   ├── seed.ts                 # Usuarios iniciales + oficinas del sistema
+│   │   ├── migrate-v1.ts           # Importación desde seguit v1
+│   │   └── migrations/             # 32 migraciones
 │   └── src/
-│       ├── index.ts                       # Punto de entrada Express
-│       ├── config/                        # env.ts
-│       ├── middleware/                    # auth, validate, error-handler
-│       └── modules/
-│           ├── auth/                      # login, refresh, logout
-│           ├── equipment/                 # CRUD + acciones + tests
-│           ├── locations/                 # árbol Ciudad›Sección›Oficina
-│           ├── history/                   # historial global
-│           ├── loans/                     # préstamos
-│           ├── model-templates/           # plantillas de modelo
-│           ├── service-providers/         # proveedores de servicio
-│           ├── users/                     # usuarios + tests
-│           └── dashboard/                 # stats + actividad reciente
+│       ├── app.ts / index.ts       # App Express y arranque
+│       ├── config/                 # env, CORS, versión
+│       ├── middleware/             # auth, validate, error-handler, request-id
+│       ├── utils/                  # prisma, paginación, estado, CSV, fechas Uruguay
+│       ├── scripts/                # Scripts a mano (reparar-datos, limpiar-fotos, reorganizar-ubicaciones…)
+│       └── modules/                # 14 módulos: routes / controller / service / tests
+│           ├── auth/  equipment/  equipment-types/  locations/  history/
+│           ├── loans/  licenses/  model-templates/  service-providers/
+│           └── users/  access-log/  supplies/  dashboard/  integration/
 │
 ├── frontend/
-│   ├── Dockerfile                         # Multi-stage: Vite build → nginx
-│   ├── nginx.conf                         # Config nginx (proxy /api + SPA)
+│   ├── Dockerfile                  # Vite build → nginx
+│   ├── nginx.conf                  # Proxy /api y /uploads + SPA
 │   └── src/
-│       ├── App.tsx                        # Router con code splitting (lazy)
-│       ├── lib/
-│       │   ├── api-client.ts              # Fetch con JWT auto-refresh
-│       │   ├── auth-context.tsx           # AuthContext (React 19)
-│       │   ├── equipment-status.ts        # resolveEstado() — estado por nombre de oficina
-│       │   ├── action-types.ts            # Labels y colores de acciones centralizados
-│       │   ├── dashboard-helpers.ts       # Utilidades compartidas de widgets
-│       │   └── find-soporte-office.ts
-│       ├── hooks/                         # useEquipment, useLocations, useHistory, useSupplies...
-│       ├── components/
-│       │   ├── layout/                    # Sidebar, Header, MainLayout
-│       │   ├── ui/                        # DataTable (tabla reutilizable), StatusBadge
-│       │   ├── dashboard/                 # Widgets configurables con drag & drop
-│       │   ├── supplies/                  # Modales y tabla de movimientos de insumos
-│       │   └── LocationCascadeSelect.tsx  # Selector Ciudad›Sección›Oficina reutilizable
-│       ├── pages/                         # 18 páginas
-│       └── styles/                        # variables.css, reset.css, globals.css
+│       ├── App.tsx                 # Rutas con React.lazy
+│       ├── lib/                    # api-client, auth, estado, acciones, rutas de ubicación, feedback…
+│       ├── hooks/                  # Un hook por dominio (TanStack Query)
+│       ├── components/             # layout, ui, dashboard, locations, supplies, LocationCascadeSelect
+│       ├── pages/                  # 19 páginas
+│       └── styles/                 # variables.css, reset.css, globals.css
 │
-├── packages/shared/                       # Schemas Zod compartidos (equipment, user, supplies…)
-├── docker-compose.yml                     # PostgreSQL para desarrollo
-├── docker-compose.prod.yml                # Producción: postgres + backend + nginx
-└── .env.production.example                # Template de variables de entorno para prod
+├── packages/shared/                # Schemas Zod compartidos front/back
+├── scripts/                        # deploy.sh, backup.sh, check-version.mjs
+├── docs/                           # Ver docs/README.md
+├── docker-compose.yml              # PostgreSQL para desarrollo
+└── docker-compose.prod.yml         # Producción: postgres + backend + nginx
 ```
 
 ---
@@ -341,112 +279,94 @@ PROSEGUIT/
 ## Modelo de datos
 
 ```
-Ciudad ──< Seccion ──< Oficina ──< Equipo
-                                      │
-                           TipoEquipo ┤
-                        ModeloTemplate┤
-                                      │
-                                  Historial (accion + motivo + origen + destino)
-                                  Prestamo (solicitante + tecnico + fechas)
-                                  EnvioServicio (ServicioExterno + diagnostico)
+Ciudad ──< Edificio ──< Seccion ──< Oficina ──< Equipo (oficina actual y asignada)
+                                                  │
+                                       TipoEquipo ┤
+                                    ModeloTemplate┤
+                                                  │
+                     Historial (acción + motivo + ticket + origen + destino + técnico)
+                     Prestamo · EnvioServicio (ServicioExterno) · Licencia · EquipoImagen
 
 CategoriaInsumo ──< Insumo ──< MovimientoInsumo (INGRESO · ENTREGA · AJUSTE)
+Usuario · Funcionario · RefreshToken · RegistroAcceso · MovimientoUbicacion
 ```
 
-**Estados de equipo:** `NUEVO` · `ACTIVO` · `EN_REPARACION` · `EN_DEPOSITO` · `PRESTADO` · `EN_SERVICIO_EXTERNO` · `DISPONIBLE`
+**Tipos de oficina** (determinan el estado): `OFICINA` / `SOPORTE` → Activo · `MANTENIMIENTO` → En reparación · `STOCK` → Disponible · `DEPOSITO` → En depósito (descarte)
 
-**Stock:** etapa `A_REVISAR` · `LISTO` — condición `BUENO` · `CON_DETALLES` · `SOLO_REPUESTOS`
+**Estados de equipo:** `NUEVO` · `ACTIVO` · `EN_REPARACION` · `EN_DEPOSITO` · `PRESTADO` · `EN_SERVICIO_EXTERNO` · `DISPONIBLE`. `NUEVO`, `PRESTADO` y `EN_SERVICIO_EXTERNO` se leen de la base; el resto se deriva del tipo de oficina.
 
-**Tipos de oficina:** `OFICINA` · `SOPORTE` · `MANTENIMIENTO` · `STOCK` · `DEPOSITO` (descarte) — determinan el estado derivado del equipo
-
-**Tipos de acción:** `CREACION` · `ASIGNACION` · `EDICION` · `TRANSFERENCIA` · `ENVIO_SOPORTE` · `RETORNO_SOPORTE` · `PRESTAMO` · `DEVOLUCION` · `ENVIO_SERVICIO_EXTERNO` · `RETORNO_SERVICIO_EXTERNO` · `FOTO_AGREGADA` · `FOTO_ELIMINADA`
-
-> El campo `estado` en la base de datos puede quedar desactualizado. Siempre se usa `resolveEstado(estado, oficina.tipo)` para mostrar el estado real en la UI.
+**Acciones del historial:** `CREACION` · `ASIGNACION` · `EDICION` · `TRANSFERENCIA` · `ENVIO_SOPORTE` · `RETORNO_SOPORTE` · `PRESTAMO` · `DEVOLUCION` · `CAMBIO_ESTADO` · `ENVIO_SERVICIO_EXTERNO` · `RETORNO_SERVICIO_EXTERNO` · `FOTO_AGREGADA` · `FOTO_ELIMINADA`
 
 ---
 
 ## API REST
 
-Base URL: `http://localhost:3001/api/v1`
+Base: `/api/v1` (en desarrollo `http://localhost:3001/api/v1`; en producción `http://<servidor>/api/v1`, vía nginx).
 
-Todos los endpoints requieren `Authorization: Bearer <token>` excepto `POST /auth/login`.
+Todo requiere `Authorization: Bearer <accessToken>` salvo `POST /auth/login`, `POST /auth/refresh`, `GET /health` y `/integration/*` (que usa `X-Api-Key`). Las rutas marcadas *(admin)* devuelven 403 a un técnico. La referencia detallada de cada endpoint (bodies, filtros, códigos de error) está en [.claude/agents/api-tester.md](.claude/agents/api-tester.md).
 
 | Módulo | Endpoints |
 |--------|-----------|
-| **Auth** | `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` |
-| **Equipos** | `GET /equipment` · `POST /equipment` · `GET /equipment/:id` · `PUT /equipment/:id` |
-| **Acciones equipo** | `POST /equipment/:id/transfer` · `/send-to-support` · `/exit` · `/send-to-stock` · `/send-to-service` · `/return-from-service` · `PATCH /equipment/:id/stock-stage` |
-| **Stock** | `GET /equipment/stock` |
+| **Salud** | `GET /health` → `{status, version, timestamp, uptime, db}` |
+| **Auth** | `POST /auth/login` `{ficha, password}` · `POST /auth/refresh` · `POST /auth/logout` |
+| **Equipos** | `GET /equipment` (filtros + `search`) · `GET /equipment/:id` · `POST /equipment` · `PUT /equipment/:id` · `GET /equipment/export` |
+| **Acciones** | `POST /equipment/:id/` `transfer` · `send-to-support` · `exit` · `send-to-stock` · `send-to-deposit` · `send-to-service` · `return-from-service` |
+| **Stock** | `GET /equipment/stock` · `GET /equipment/stock/export` · `PATCH /equipment/:id/stock-stage` · `PATCH /equipment/:id/stock-reservation` |
 | **Fotos** | `POST /equipment/:id/images` · `PATCH/DELETE /equipment/:id/images/:imageId` |
-| **Tipos** | `GET /equipment/types` · `GET /equipment/next-serie` |
-| **Ubicaciones** | `GET /locations/tree` · `POST/PUT/DELETE /locations/cities` · `/sections` · `/offices` |
-| **Historial** | `GET /history` · `GET /history/equipment/:id` |
-| **Préstamos** | `GET /loans` · `POST /loans` · `POST /loans/:id/return` |
-| **Plantillas** | `GET/POST /model-templates` · `PUT/DELETE /model-templates/:id` |
-| **Servicios** | `GET/POST /service-providers` · `PUT /service-providers/:id` |
-| **Usuarios** | `GET/POST /users` · `GET /users/me` · `PUT /users/:id` · `POST /users/:id/reset-password` · `POST /users/:id/revoke-sessions` · `POST /users/change-password` |
+| **Auxiliares** | `GET /equipment/types` · `GET /equipment/next-serie` |
+| **Tipos de equipo** | `GET /equipment-types` · `POST/PUT/DELETE` *(admin)* |
+| **Ubicaciones** | `GET /locations/tree` · `cities` · `buildings` · `sections` · `offices` (POST/PUT/DELETE *(admin)*) · mover sección/oficina · unificar oficinas *(admin)* |
+| **Historial** | `GET /history` (`accion`, `desde`, `hasta`, `search`) · `GET /history/equipment/:equipoId` · `GET /history/export` |
+| **Préstamos** | `GET /loans` · `GET /loans/export` · `GET /loans/funcionarios/:ficha` · `POST /loans` · `POST /loans/:id/return` |
 | **Licencias** | `GET /licenses` · `GET /licenses/summary` · `GET/PUT/DELETE /licenses/:id` · `POST /licenses` |
-| **Insumos** | `GET/POST /supplies` · `GET/PUT /supplies/:id` · `POST /supplies/:id/movements` · `GET /supplies/movements` · `GET/POST /supplies/categories` · `PUT /supplies/categories/:id` |
-| **Accesos** | `GET /access-log` · `GET /access-log/summary` (admin) |
-| **Dashboard** | `GET /dashboard/stats` · `GET /dashboard/recent-activity` |
+| **Plantillas** | `GET /model-templates` · `GET /model-templates/:id` · `POST/PUT/DELETE` *(admin)* |
+| **Servicios externos** | `GET /service-providers` · `GET /service-providers/:id` · `POST/PUT` *(admin)* |
+| **Insumos** | `GET/POST /supplies` · `GET/PUT /supplies/:id` · `POST /supplies/:id/movements` · `GET /supplies/movements` · `GET /supplies/export` · `GET/POST/PUT /supplies/categories` |
+| **Usuarios** | `GET /users/me` · `POST /users/change-password` · `GET/POST /users` · `GET/PUT /users/:id` · `POST /users/:id/reset-password` · `POST /users/:id/revoke-sessions` *(admin)* |
+| **Accesos** | `GET /access-log` · `GET /access-log/summary` *(admin)* |
+| **Integración** (`X-Api-Key`) | `GET /integration/pending-tickets` · `PUT /integration/history/:id/ticket` · `GET /integration/equipment/:serie` · `GET /integration/tickets/:ticket` |
+| **Dashboard** | `GET /dashboard/stats` · `/alerts` · `/recent-activity` · `/loans-alerts` · `/repair-alerts` · `/equipment-by-type` |
 
----
+### Usar la API desde otro sistema
 
-## Migración desde seguit v1
+**Para el sistema de tickets hay una API propia:** `/api/v1/integration`, con clave (`X-Api-Key`) en lugar de usuario, que no vence. Todo lo necesario está en [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md).
 
-Si se dispone de un dump SQL de seguit v1:
+El resto de la API está pensada para la propia app (usuarios humanos). Si otro sistema la usara:
 
-```bash
-# 1. Colocar db_seguit1.sql en la raíz del proyecto
-
-# 2. Extraer datos a JSON
-node extract_data.js
-
-# 3. Asegurarse de que la DB esté corriendo
-npm run db:up
-
-# 4. Ejecutar la migración
-cd backend && npx tsx prisma/migrate-v1.ts
-```
-
-El script migra ubicaciones, tipos de equipo, usuarios, funcionarios, servicios externos, equipos, historial y préstamos. Ver `CLAUDE.md` para documentación completa del proceso.
-
----
-
-## Credenciales de desarrollo
-
-> ⚠️ Solo para entorno local. No usar en producción.
-
-| Rol | Ficha | Contraseña |
-|-----|-------|------------|
-| ADMIN | `9999` | `admin123` |
-| TECNICO | `7844` | `7844` |
-
-Al crear nuevos usuarios en la app, el sistema genera una contraseña temporal aleatoria que se muestra una única vez. El usuario debe cambiarla en el primer login.
+- **Autenticación:** login con ficha y contraseña de un usuario. Lo que se haga queda en el historial a nombre de ese usuario.
+- **Sesiones:** el access token dura 15 minutos y se renueva con `POST /auth/refresh` (cada refresh devuelve un refresh token nuevo e invalida el anterior). **Todo vence a las 00:00 de Uruguay**: al día siguiente hay que volver a hacer login. 5 contraseñas incorrectas en 15 minutos bloquean la ficha (429).
+- **Permisos:** no hay rol de sólo lectura. Cualquier usuario logueado puede ejecutar acciones de equipo.
+- **CORS:** un programa que llama desde su servidor no tiene restricciones. Un frontend en otro dominio necesita que ese origen se agregue a `CORS_ALLOWED_ORIGINS` en el servidor.
+- **Tickets:** cada registro del historial tiene un campo `ticket` (texto, hasta 50 caracteres) que se carga al hacer una acción de equipo. `GET /history?search=<texto>` busca también en ese campo, pero de forma parcial; la búsqueda exacta está en `/integration/tickets/:ticket`.
+- **Identificar un equipo:** el número de serie es único (`GET /equipment?search=<serie>`); las rutas usan el `id` interno.
+- **Nunca** conectarse directo a la base de producción: se saltean las reglas de negocio (estado derivado, bloqueos por equipo, historial).
 
 ---
 
 ## Convenciones del proyecto
 
-- **CSS**: Módulos CSS con nesting nativo y custom properties. Sin Tailwind, sin styled-components.
+Resumen; el detalle está en [CLAUDE.md](CLAUDE.md#convenciones-de-código).
+
+- **CSS**: módulos CSS con nesting nativo y custom properties. Sin Tailwind ni styled-components.
 - **React 19**: `use(AuthContext)` en lugar de `useContext()`, `<Context value={}>` sin `.Provider`.
-- **Estado de equipo**: nunca leer el campo `estado` directamente. Usar `resolveEstado(estado, oficina.nombre)`.
-- **Mutaciones**: toda mutación de equipo debe invalidar `['equipment']`, `['history', 'equipment', id]` y `['dashboard']`.
-- **Code splitting**: todas las páginas se cargan con `React.lazy`. Nuevas páginas deben seguir el mismo patrón.
-- **Idioma UI**: Español (Uruguay) — "ficha", "técnico", "préstamo", "ubicación".
+- **Estado de equipo**: nunca mostrar el campo `estado` directo; usar `resolveEstado(eq.estado, eq.oficina.tipo)`.
+- **Ruta de una oficina**: armarla con `officePath()` (`frontend/src/lib/location-path.ts`).
+- **Mutaciones**: toda mutación de equipo invalida `['equipment']`, `['history', 'equipment', id]` y `['dashboard']`.
+- **Historial**: la acción la decide el backend; el frontend nunca la fija.
+- **Code splitting**: todas las páginas con `React.lazy`.
+- **Idioma UI**: español (Uruguay) — "ficha", "técnico", "préstamo", "ubicación".
 
 ---
 
 ## Roadmap
 
-El sistema está diseñado para evolucionar hacia una plataforma ITSM liviana. Las próximas mejoras planificadas:
-
-- [ ] **Alertas inteligentes** — notificaciones para garantías próximas a expirar, licencias vencidas, equipos obsoletos
-- [ ] **Dashboard analítico** — widgets de costos, comparativas por período, análisis de depreciación
-- [ ] **Automatizaciones** — recordatorios, reglas de cambio de estado, notificaciones al técnico
-- [x] **Carga masiva de equipos** — formulario batch con campos compartidos y series correlativas editables
-- [ ] **Importación desde CSV/Excel** — carga de usuarios o licencias desde planilla
-- [ ] **Visualización de red** — mapa lógico de ubicaciones con contadores de equipos
+- [ ] **Tintas** — stock de cartuchos/tóner por modelo de impresora (en stand by)
+- [ ] **Alertas por email** y equipos sin mantenimiento (las alertas in-app ya existen)
+- [ ] **Gestión de costos** y dashboard analítico ampliado
+- [ ] **Automatizaciones** — recordatorios y reglas configurables
+- [ ] **Importación desde planilla** de usuarios o licencias (la exportación CSV ya existe)
+- [ ] **Mapa de ubicaciones** con contadores por nodo
+- [ ] **Reorganizar producción por edificio** — se hace a mano desde Ubicaciones
 
 ---
 

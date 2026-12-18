@@ -269,6 +269,9 @@ model Historial {
   comentario       String?    @db.Text
   /// Nº de ticket de la mesa de ayuda asociado a la acción.
   ticket           String?    @db.VarChar(50)
+  /// ENTRADA registrada sin ticket: espera que el sistema de tickets (Redmine) lo cree
+  /// y lo devuelva por la API de integración, que guarda el número y lo apaga.
+  ticketPendiente  Boolean    @default(false) @map("ticket_pendiente")
   fecha            DateTime   @default(now())
   metadata         Json       @default("{}") @db.JsonB
 
@@ -278,6 +281,7 @@ model Historial {
   @@index([accion])
   @@index([fecha(sort: Desc)])
   @@index([ticket])
+  @@index([ticketPendiente])
   @@map("historial")
 }
 

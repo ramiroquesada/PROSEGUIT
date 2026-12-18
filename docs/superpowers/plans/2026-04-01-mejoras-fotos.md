@@ -1,5 +1,7 @@
 # Mejoras de Fotos de Equipos — Implementation Plan
 
+> **Documento histórico (2026-04-01).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Agregar descripción editable por foto, soft-delete con historial, y registro de acciones `FOTO_AGREGADA` / `FOTO_ELIMINADA` en el historial del equipo.

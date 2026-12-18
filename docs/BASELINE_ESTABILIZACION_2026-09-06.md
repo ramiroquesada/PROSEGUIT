@@ -1,5 +1,7 @@
 # PROSEGUIT — Línea base de estabilización
 
+> **Documento histórico (septiembre de 2026).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../CLAUDE.md); ver [docs/README.md](README.md).
+
 **Fecha:** 6 de septiembre de 2026  
 **Rama de trabajo:** `codex/estabilizacion-produccion`  
 **Commit de origen:** `be93c77fbf9ea30fb5b03077f5f524b93ce3639e`  

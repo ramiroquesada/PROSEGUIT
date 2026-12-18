@@ -1,5 +1,7 @@
 # Spec: Rediseño Visual — Ficha de Equipo
 
+> **Documento histórico (2026-03-28).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 **Fecha:** 2026-03-28
 **Página:** `EquipmentDetailPage` (`/equipos/:id`)
 **Objetivo:** Mejorar el aspecto visual general para que se vea más profesional y moderna, manteniendo toda la funcionalidad existente.

@@ -1,5 +1,7 @@
 # Dashboard Upgrade — Implementation Plan (Fase 1)
 
+> **Documento histórico (2026-03-31).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ampliar el dashboard con 6 stats, 4 widgets de alerta/acciones/tipo reorganizables vía drag-and-drop, y filtro en actividad reciente. Fase 1 solamente (sin Recharts).

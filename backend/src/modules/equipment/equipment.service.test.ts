@@ -144,6 +144,21 @@ describe('sendToSupport', () => {
     expect(mockPrisma.equipo.update.mock.calls[0][0].data.oficinaAsignadaId).toBeUndefined();
   });
 
+  it('sin ticket declarado deja el registro pendiente para el sistema de tickets', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue({
+      id: 1, serie: 100, oficinaId: 5, oficinaAsignadaId: 5, estado: 'ACTIVO',
+      oficina: { id: 5, tipo: 'OFICINA' },
+    });
+    mockPrisma.equipo.update.mockResolvedValue({ id: 1 });
+
+    await sendToSupport(1, { motivo: 'No enciende', sinTicket: true }, 99);
+    expect(mockPrisma.equipo.update.mock.calls[0][0].data.historial.create).toMatchObject({ ticket: null, ticketPendiente: true });
+
+    mockPrisma.equipo.update.mockClear();
+    await sendToSupport(1, { motivo: 'No enciende', ticket: '4521' }, 99);
+    expect(mockPrisma.equipo.update.mock.calls[0][0].data.historial.create).toMatchObject({ ticket: '4521', ticketPendiente: false });
+  });
+
   it('lanza 404 si el equipo no existe', async () => {
     mockPrisma.equipo.findUnique.mockResolvedValue(null);
 

@@ -40,6 +40,8 @@ services:
       JWT_REFRESH_EXPIRES_IN: 7d
       # Vacio por defecto: el backend permite el mismo origen sin configurar nada.
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      # Clave del sistema de tickets (Redmine). Vacia = API de integracion apagada.
+      INTEGRATION_API_KEY: ${INTEGRATION_API_KEY:-}
     volumes:
       - uploads_data:/app/backend/uploads
     # Docker marca el contenedor "unhealthy" si la API no responde o no llega a la base

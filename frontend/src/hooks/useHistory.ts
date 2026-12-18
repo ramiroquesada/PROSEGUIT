@@ -7,6 +7,8 @@ interface HistorialEntry {
   motivo: string;
   comentario: string | null;
   ticket?: string | null;
+  /** ENTRADA registrada sin ticket: lo crea el sistema de tickets */
+  ticketPendiente?: boolean;
   fecha: string;
   equipo: { id: number; serie: number; modelo: string | null; tipoEquipo: { nombre: string } } | null;
   usuario: { id: number; nombre: string; ficha: number };

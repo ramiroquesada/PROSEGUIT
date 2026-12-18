@@ -1,4 +1,7 @@
 # Dashboard Upgrade — Design Spec
+
+> **Documento histórico (2026-03-30).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../../../CLAUDE.md); ver [docs/README.md](../../README.md).
+
 **Date:** 2026-03-30
 **Status:** Approved
 

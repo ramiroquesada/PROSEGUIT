@@ -18,6 +18,7 @@ import usersRoutes from './modules/users/users.routes.js';
 import accessLogRoutes from './modules/access-log/access-log.routes.js';
 import suppliesRoutes from './modules/supplies/supplies.routes.js';
 import equipmentTypesRoutes from './modules/equipment-types/equipment-types.routes.js';
+import integrationRoutes from './modules/integration/integration.routes.js';
 import { APP_VERSION } from './config/version.js';
 import { prisma } from './utils/prisma.js';
 
@@ -88,6 +89,7 @@ app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/access-log', accessLogRoutes);
 app.use('/api/v1/supplies', suppliesRoutes);
 app.use('/api/v1/equipment-types', equipmentTypesRoutes);
+app.use('/api/v1/integration', integrationRoutes);
 
 app.use(errorHandler);
 

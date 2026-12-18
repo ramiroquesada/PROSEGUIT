@@ -1,5 +1,7 @@
 # PROSEGUIT — Backlog de estabilización
 
+> **Documento histórico (septiembre de 2026).** Describe el proyecto en esa fecha y puede no coincidir con el estado actual. La referencia vigente es [CLAUDE.md](../CLAUDE.md); ver [docs/README.md](README.md).
+
 Este backlog convierte el plan general en unidades ejecutables. Cada ticket debe terminar con evidencia, pruebas y actualización de documentación.
 
 ## Fase 0 — Preservación y decisiones

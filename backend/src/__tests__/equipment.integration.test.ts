@@ -142,12 +142,48 @@ describe('Equipment Integration — Flujo completo', () => {
     const res = await api
       .post(`/api/v1/equipment/${equipoId}/send-to-support`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ motivo: 'Revisión preventiva' });
+      .send({ motivo: 'Revisión preventiva', sinTicket: true });
 
     expect(res.status).toBe(200);
     expect(res.body.estado).toBe('EN_REPARACION');
     expect(res.body.oficina.id).toBe(oficinaMantenimientoId);
     expect(res.body.oficinaAsignada.id).toBe(oficinaSoporteId);
+  });
+
+  it('Paso 4a — El sistema de tickets ve la ENTRADA sin ticket y le devuelve el número', async () => {
+    const KEY = 'qa-integration-key-for-isolated-tests';
+
+    const sinClave = await api.get('/api/v1/integration/pending-tickets');
+    expect(sinClave.status).toBe(401);
+
+    const pendientes = await api.get('/api/v1/integration/pending-tickets').set('X-Api-Key', KEY);
+    expect(pendientes.status).toBe(200);
+    const item = pendientes.body.data.find((p: { equipo: { id: number } }) => p.equipo.id === equipoId);
+    expect(item).toMatchObject({ accion: 'ENVIO_SOPORTE', motivo: 'Revisión preventiva' });
+    expect(item.oficinaOrigen.ruta).toContain(' › ');
+
+    const asignar = await api
+      .put(`/api/v1/integration/history/${item.historialId}/ticket`)
+      .set('X-Api-Key', KEY)
+      .send({ ticket: 'QA-9001' });
+    expect(asignar.status).toBe(200);
+
+    const otraVez = await api
+      .put(`/api/v1/integration/history/${item.historialId}/ticket`)
+      .set('X-Api-Key', KEY)
+      .send({ ticket: 'QA-9002' });
+    expect(otraVez.status).toBe(409);
+
+    const despues = await api.get('/api/v1/integration/pending-tickets').set('X-Api-Key', KEY);
+    expect(despues.body.data.some((p: { historialId: number }) => p.historialId === item.historialId)).toBe(false);
+
+    const porTicket = await api.get('/api/v1/integration/tickets/QA-9001').set('X-Api-Key', KEY);
+    expect(porTicket.body.data).toEqual([expect.objectContaining({ id: item.historialId })]);
+
+    const ficha = await api.get(`/api/v1/integration/equipment/${item.equipo.serie}`).set('X-Api-Key', KEY);
+    expect(ficha.status).toBe(200);
+    expect(ficha.body).toMatchObject({ id: equipoId, estado: 'EN_REPARACION' });
+    expect(ficha.body.historial[0]).toMatchObject({ ticket: 'QA-9001', ticketPendiente: false });
   });
 
   it('Paso 4b — La jerarquía conserva la oficina dueña y muestra quién está adentro', async () => {
@@ -213,7 +249,7 @@ describe('Equipment Integration — Flujo completo', () => {
     const entrada = await api
       .post(`/api/v1/equipment/${equipoId}/send-to-support`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ motivo: 'Retirado de la oficina' });
+      .send({ motivo: 'Retirado de la oficina', ticket: 'QA-1' });
     expect(entrada.status).toBe(200);
 
     const reasignar = await api

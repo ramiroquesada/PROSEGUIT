@@ -216,7 +216,7 @@ export function useTransferEquipment() {
 export function useSendToSupport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; sinTicket?: boolean }) =>
       api.post(`/equipment/${id}/send-to-support`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });

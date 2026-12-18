@@ -12,6 +12,7 @@ import {
   createEquipmentSchema,
   transferEquipmentSchema,
   sendToSupportSchema,
+  entradaSchema,
   sendToServiceSchema,
   stockStageSchema,
   stockReservationSchema,
@@ -87,7 +88,7 @@ router.get('/:id', controller.getByIdHandler);
 router.post('/', validate(createEquipmentSchema), controller.createHandler);
 router.put('/:id', validate(updateEquipmentSchema), controller.updateHandler);
 router.post('/:id/transfer', validate(transferEquipmentSchema), controller.transferHandler);
-router.post('/:id/send-to-support', validate(sendToSupportSchema), controller.sendToSupportHandler);
+router.post('/:id/send-to-support', validate(entradaSchema), controller.sendToSupportHandler);
 router.post('/:id/exit', validate(sendToSupportSchema), controller.exitHandler);
 router.post('/:id/send-to-service', validate(sendToServiceSchema), controller.sendToServiceHandler);
 router.post('/:id/send-to-stock', validate(sendToStockSchema), controller.sendToStockHandler);

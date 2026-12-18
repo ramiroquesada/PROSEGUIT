@@ -22,6 +22,9 @@ const rawEnvSchema = z.object({
   // hace falta: nginx sirve la SPA y el API en el mismo origen, y eso se
   // detecta solo comparando Origin contra Host.
   CORS_ALLOWED_ORIGINS: z.string().default(''),
+  // Clave del sistema externo de tickets (integración con Redmine). Vacía =
+  // la API de integración responde 503 y no acepta pedidos.
+  INTEGRATION_API_KEY: z.string().trim().default(''),
 }).superRefine((values, context) => {
   if (values.NODE_ENV !== 'production') return;
 
@@ -40,6 +43,14 @@ const rawEnvSchema = z.object({
       code: 'custom',
       path: ['JWT_REFRESH_SECRET'],
       message: 'debe ser un secreto productivo aleatorio de al menos 32 caracteres',
+    });
+  }
+
+  if (values.INTEGRATION_API_KEY && (values.INTEGRATION_API_KEY.length < 32 || placeholderPattern.test(values.INTEGRATION_API_KEY))) {
+    context.addIssue({
+      code: 'custom',
+      path: ['INTEGRATION_API_KEY'],
+      message: 'debe ser una clave aleatoria de al menos 32 caracteres (o quedar vacía)',
     });
   }
 
@@ -79,6 +90,9 @@ export function parseEnv(source: NodeJS.ProcessEnv) {
         .split(',')
         .map((value) => value.trim())
         .filter((value) => value.length > 0),
+    },
+    integration: {
+      apiKey: result.data.INTEGRATION_API_KEY,
     },
   } as const;
 }

@@ -37,6 +37,7 @@ const testEnv: NodeJS.ProcessEnv = {
   JWT_REFRESH_SECRET: 'qa-refresh-secret-for-isolated-tests',
   JWT_EXPIRES_IN: '15m',
   JWT_REFRESH_EXPIRES_IN: '1d',
+  INTEGRATION_API_KEY: 'qa-integration-key-for-isolated-tests',
 };
 
 function run(label: string, cli: string, args: string[]) {

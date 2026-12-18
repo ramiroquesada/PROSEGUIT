@@ -65,6 +65,11 @@ describe('Validation — Zod middleware', () => {
       const res = await api.post('/api/v1/equipment/1/send-to-support').set('Authorization', `Bearer ${token}`).send({});
       expect(res.status).toBe(400);
     });
+    it('rechaza sin ticket ni "no hay ticket"', async () => {
+      const res = await api.post('/api/v1/equipment/1/send-to-support').set('Authorization', `Bearer ${token}`).send({ motivo: 'x' });
+      expect(res.status).toBe(400);
+      expect(res.body.error ?? res.body.message).toMatch(/ticket/i);
+    });
   });
 
   describe('POST /auth/login', () => {

@@ -40,6 +40,18 @@ export const sendToSupportSchema = z.object({
   ticket: ticketSchema,
 });
 
+/**
+ * ENTRADA a Mantenimiento: hay que indicar el Nº de ticket o declarar que no
+ * hay (`sinTicket: true`). Sin ticket, el registro queda pendiente y el
+ * sistema de tickets (integración con Redmine) lo crea y devuelve el número.
+ */
+export const entradaSchema = sendToSupportSchema
+  .extend({ sinTicket: z.boolean().optional() })
+  .refine((data) => Boolean(data.ticket) !== Boolean(data.sinTicket), {
+    message: 'Indicá el número de ticket o marcá que no hay ticket',
+    path: ['ticket'],
+  });
+
 export const sendToServiceSchema = z.object({
   servicioId: z.number().int().positive('El servicio externo es obligatorio'),
   motivo: z.string().min(1, 'El motivo es obligatorio'),
