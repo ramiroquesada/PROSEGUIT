@@ -29,8 +29,8 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ## Estado actual del proyecto (diciembre 2026 · v2.11.0)
 
-> v2.11.0 (creación de tickets en Redmine) está en `main`, **sin desplegar**: los pasos están en `DEPLOY_PENDIENTE.md`.
-> En producción: v2.10.0, **desplegada en la oficina el 18/12/2026** (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
+> En producción: v2.11.0, **desplegada en la oficina el 21/12/2026** (desde v2.10.0, commit `e653481`; backup previo en `backups/20261221T130624Z-e653481/` del servidor). Sin migraciones; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5032 historial, 49 préstamos). Redmine activado (`REDMINE_URL=http://10.20.10.191`, API key del usuario PROSEGUIT de Redmine y `APP_PUBLIC_URL=http://10.20.10.91` en `.env.production`): el contenedor llega a Redmine con 200. Rige desde ese día: la única entrada pendiente anterior (id 9508, serie 2215, "Ingreso de prueba") se sacó de pendientes antes de activar, para no crearle ticket.
+> v2.10.0 se desplegó el 18/12/2026 (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
 > v2.9.0 se desplegó el 15/12/2026 (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.1 se desplegó el 15/12/2026 (desde v2.8.0, commit `3488088`; backup previo en `backups/20261215T120019Z-3488088/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 8 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.0 se desplegó el 15/12/2026 (desde v2.7.0, commit `362a6ff`; backup previo en `backups/20261215T113636Z-362a6ff/` del servidor). La migración creó un edificio "General" por ciudad (Agraciada, Cardona, Mercedes) con las 7 secciones; conteos de oficinas (110), equipos (1485), historial (5027) y préstamos (49) idénticos antes y después.
@@ -574,7 +574,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está pendiente el de v2.11.0 (Redmine). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -613,4 +613,4 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
 - [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/edificio/sección/oficina con contadores de equipos por nodo
 - [ ] **Reorganizar producción por edificio** — hoy todo está en `Mercedes › General › General` (y General en Agraciada y Cardona). Ramiro lo acomoda desde Ubicaciones: crear edificios y secciones, "Mover oficina" en cada una y borrar los General que queden vacíos. Alternativa masiva: script `reorganizar-ubicaciones` (planilla)
-- [ ] **Integración con Redmine** — PROSEGUIT crea los tickets directamente (v2.11.0, sin desplegar; el programa de Julián se descartó el 21/12/2026). Falta: crear en Redmine el usuario PROSEGUIT (rol Técnico en Soporte Informático), configurar su API key en el servidor y desplegar (`DEPLOY_PENDIENTE.md`)
+- [x] **Integración con Redmine** — PROSEGUIT crea los tickets directamente y comenta en ellos (v2.11.0, en producción desde el 21/12/2026; el programa de Julián se descartó). Falta sólo confirmar con la primera ENTRADA real sin ticket que el issue aparezca bien en Redmine
