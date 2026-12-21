@@ -36,6 +36,10 @@ const rawEnvSchema = z.object({
   REDMINE_TRACKER_ID: z.coerce.number().int().positive().default(3),
   REDMINE_STATUS_ID: z.coerce.number().int().positive().default(1),
   REDMINE_PRIORITY_ID: z.coerce.number().int().positive().default(2),
+  // Estado en el que se reabre un ticket cerrado para poder comentarlo (2 = En curso)
+  REDMINE_REOPEN_STATUS_ID: z.coerce.number().int().positive().default(2),
+  // Estado en el que queda un ticket cerrado al comentar un trabajo terminado (3 = Resuelta)
+  REDMINE_RESOLVED_STATUS_ID: z.coerce.number().int().positive().default(3),
   // Dirección de PROSEGUIT para poner el link a la ficha en el ticket (opcional)
   APP_PUBLIC_URL: z.string().trim().default(''),
 }).superRefine((values, context) => {
@@ -123,6 +127,8 @@ export function parseEnv(source: NodeJS.ProcessEnv) {
       trackerId: result.data.REDMINE_TRACKER_ID,
       statusId: result.data.REDMINE_STATUS_ID,
       priorityId: result.data.REDMINE_PRIORITY_ID,
+      reopenStatusId: result.data.REDMINE_REOPEN_STATUS_ID,
+      resolvedStatusId: result.data.REDMINE_RESOLVED_STATUS_ID,
     },
     appPublicUrl: result.data.APP_PUBLIC_URL.replace(/\/+$/, ''),
   } as const;

@@ -27,8 +27,9 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.11.0)
+## Estado actual del proyecto (diciembre 2026 · v2.11.1)
 
+> v2.11.1 (tickets cerrados en Redmine) está en `main`, **sin desplegar**: deploy normal, sin pasos propios.
 > En producción: v2.11.0, **desplegada en la oficina el 21/12/2026** (desde v2.10.0, commit `e653481`; backup previo en `backups/20261221T130624Z-e653481/` del servidor). Sin migraciones; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5032 historial, 49 préstamos). Redmine activado (`REDMINE_URL=http://10.20.10.191`, API key del usuario PROSEGUIT de Redmine y `APP_PUBLIC_URL=http://10.20.10.91` en `.env.production`): el contenedor llega a Redmine con 200. Rige desde ese día: la única entrada pendiente anterior (id 9508, serie 2215, "Ingreso de prueba") se sacó de pendientes antes de activar, para no crearle ticket.
 > v2.10.0 se desplegó el 18/12/2026 (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
 > v2.9.0 se desplegó el 15/12/2026 (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
@@ -37,6 +38,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 21) — v2.11.1
+
+- **Tickets cerrados** — `commentOnLatestMovement` lee el estado del ticket (`getIssue` + `getClosedStatusIds`, que se pide una vez). Cerrado + equipo en Mantenimiento (`SIGUE_EN_MANTENIMIENTO`: entrada, service, cambio de asignada) → lo reabre en `REDMINE_REOPEN_STATUS_ID` (2, En curso) y queda abierto. Cerrado + trabajo terminado (salida, stock, depósito, asignación) → comenta y lo pasa a `REDMINE_RESOLVED_STATUS_ID` (3, Resuelta); si el flujo no deja ir directo de cerrado a Resuelta, lo reabre y después lo resuelve. PROSEGUIT nunca cierra tickets: el usuario PROSEGUIT de Redmine puede reabrir, comentar y resolver, pero no cerrar (lo configuró Mathius, admin de Redmine). `redmineComentario.ticketCerrado`: `reabierto` | `resuelto` | `quedoAbierto` | `sinPermiso`
 
 ### ✅ Completado (diciembre 21) — v2.11.0
 
@@ -186,8 +191,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 295 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 60 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 304 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 61 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 

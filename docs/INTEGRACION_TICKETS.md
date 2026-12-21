@@ -37,6 +37,10 @@ Todo lo que le pasa al equipo mientras está en Mantenimiento queda bajo el tick
 - **El service externo no crea otro ticket**: el equipo va al service desde Mantenimiento y vuelve a Mantenimiento con "Retorno de service"; mientras tanto no se le puede dar otra ENTRADA.
 - **Equipo de reemplazo**: al asignar un equipo de Stock a una oficina que tiene equipos en Mantenimiento, la ficha pregunta "¿Reemplaza a un equipo de esta oficina que está en Mantenimiento?". Si se elige uno, la entrega usa su ticket, el comentario dice "como reemplazo del equipo serie N" y el historial lo muestra.
 - **Números verificados**: un ticket escrito a mano tiene que existir en Redmine (si no, "El ticket N no existe en Redmine"), para que los comentarios no vayan a otro ticket. Si Redmine no responde, se acepta. Los tickets que no son números (los "HD-..." anteriores) no se verifican ni se comentan.
+- **Ticket cerrado** (un ticket cerrado no acepta comentarios):
+  - Si el equipo entra o sigue en Mantenimiento (ENTRADA con un ticket que ya estaba cerrado, envío o retorno de service, cambio de oficina asignada), PROSEGUIT lo **reabre en En curso** con el comentario y lo deja abierto: hay trabajo pendiente.
+  - Si el trabajo terminó (SALIDA, pasar a Stock, mandar a Depósito, entrega de reemplazo), deja el comentario y lo pasa a **Resuelta**. PROSEGUIT no cierra tickets: eso queda para una persona en Redmine. Si el flujo de Redmine no deja pasar directo de cerrado a Resuelta, primero lo reabre en En curso y después lo resuelve.
+  - La ficha dice qué pasó. Si quedó abierto porque no se pudo pasar a Resuelta, avisa "pasalo a Resuelta en Redmine". Si Redmine no deja reabrirlo (falta el permiso), la acción se registra igual y avisa "El ticket N está cerrado y Redmine no dejó reabrirlo".
 - Si el comentario falla (Redmine caído), la acción se registra igual y la ficha avisa "No se pudo comentar en el ticket N". Ese comentario no se reintenta.
 
 ## Configuración
@@ -49,8 +53,10 @@ En el `.env.production` del servidor (sin estas dos variables queda apagado y la
 | `REDMINE_API_KEY` | API key del usuario PROSEGUIT de Redmine (*Mi cuenta › Clave de acceso API*). Nunca va al repo |
 | `APP_PUBLIC_URL` | `http://10.20.10.91` (opcional: link a la ficha en el ticket) |
 | `REDMINE_PROJECT`, `REDMINE_TRACKER_ID`, `REDMINE_STATUS_ID`, `REDMINE_PRIORITY_ID` | Opcionales; por defecto `soporte-informatico`, 3 (Soporte), 1 (Nueva), 2 (Normal) |
+| `REDMINE_REOPEN_STATUS_ID` | Opcional; estado en el que se reabre un ticket cerrado. Por defecto 2 (En curso) |
+| `REDMINE_RESOLVED_STATUS_ID` | Opcional; estado en el que queda un ticket cerrado cuando el trabajo terminó. Por defecto 3 (Resuelta) |
 
-En Redmine, el usuario PROSEGUIT tiene que ser miembro de *Soporte Informático* con un rol que pueda crear peticiones (Técnico). La API REST de Redmine ya está habilitada.
+En Redmine, el usuario PROSEGUIT tiene que ser miembro de *Soporte Informático* con un rol que pueda crear peticiones y agregar notas (Técnico). Para los tickets cerrados, el flujo de trabajo de ese rol tiene que permitir pasar de *Cerrada* y *Rechazada* a *En curso* (y si se puede, directo a *Resuelta*), y de *En curso* a *Resuelta*, en todos los tipos de petición que usen los técnicos. No necesita poder cerrar tickets. La API REST de Redmine ya está habilitada.
 
 Para ver si está andando: el log del backend dice "Creación de tickets en Redmine activada" al arrancar y "Ticket creado en Redmine" cada vez; los errores salen como "No se pudo crear el ticket en Redmine" con el motivo.
 

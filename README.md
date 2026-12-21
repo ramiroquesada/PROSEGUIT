@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.11.0
+# PROSEGUIT v2.11.1
 
 **Sistema de Gestión de Inventario IT**
 
@@ -136,7 +136,7 @@
 | **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
 | **Logging** | Pino + request-id | 10.x |
-| **Tests** | Vitest (295 unitarios, 60 de integración) | 4.x |
+| **Tests** | Vitest (304 unitarios, 61 de integración) | 4.x |
 | **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`

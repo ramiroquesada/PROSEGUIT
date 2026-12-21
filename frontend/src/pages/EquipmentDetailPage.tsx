@@ -516,8 +516,12 @@ export default function EquipmentDetailPage() {
           break;
       }
       if (res?.redmineComentario) {
-        const { ticket, ok } = res.redmineComentario;
-        if (ok) toast.success(`Se agregó un comentario en el ticket ${ticket} de Redmine`);
+        const { ticket, ok, ticketCerrado } = res.redmineComentario;
+        if (ticketCerrado === 'reabierto') toast.success(`El ticket ${ticket} estaba cerrado: se reabrió en Redmine con el comentario`);
+        else if (ticketCerrado === 'resuelto') toast.success(`El ticket ${ticket} estaba cerrado: se agregó el comentario y quedó Resuelta`);
+        else if (ticketCerrado === 'quedoAbierto') toast.info(`Se comentó en el ticket ${ticket}, pero quedó abierto: pasalo a Resuelta en Redmine`);
+        else if (ticketCerrado === 'sinPermiso') toast.error(`El ticket ${ticket} está cerrado y Redmine no dejó reabrirlo para comentar`);
+        else if (ok) toast.success(`Se agregó un comentario en el ticket ${ticket} de Redmine`);
         else toast.error(`No se pudo comentar en el ticket ${ticket} de Redmine`);
       }
       closeAction();

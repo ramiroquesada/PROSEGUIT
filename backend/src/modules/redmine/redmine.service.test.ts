@@ -50,8 +50,9 @@ function fakeClient(over: Partial<RedmineClient> = {}) {
   return {
     findIssueBySubject: vi.fn().mockResolvedValue(null),
     createIssue: vi.fn().mockResolvedValue(22021),
-    getIssue: vi.fn().mockResolvedValue({ id: 22021, subject: 'x' }),
-    addNote: vi.fn().mockResolvedValue(undefined),
+    getIssue: vi.fn().mockResolvedValue({ id: 22021, subject: 'x', statusId: 2 }),
+    getClosedStatusIds: vi.fn().mockResolvedValue(new Set([5, 6])),
+    updateIssue: vi.fn().mockResolvedValue(undefined),
     ...over,
   };
 }
@@ -261,7 +262,7 @@ describe('commentOnLatestMovement', () => {
     mock.historial.findFirst.mockResolvedValue(movimiento());
 
     await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: true });
-    expect(client.addNote).toHaveBeenCalledWith(22021, expect.stringContaining('SALIDA'));
+    expect(client.updateIssue).toHaveBeenCalledWith(22021, { notes: expect.stringContaining('SALIDA') });
   });
 
   it('no comenta tickets que no son de Redmine ni movimientos sin ticket', async () => {
@@ -271,11 +272,11 @@ describe('commentOnLatestMovement', () => {
     await expect(commentOnLatestMovement(3, 'salida')).resolves.toBeNull();
     mock.historial.findFirst.mockResolvedValueOnce(movimiento({ ticket: null }));
     await expect(commentOnLatestMovement(3, 'salida')).resolves.toBeNull();
-    expect(client.addNote).not.toHaveBeenCalled();
+    expect(client.updateIssue).not.toHaveBeenCalled();
   });
 
   it('si Redmine falla no rompe la acción: devuelve ok false', async () => {
-    configureRedmineForTests(fakeClient({ addNote: vi.fn().mockRejectedValue(new RedmineError('caído')) }));
+    configureRedmineForTests(fakeClient({ updateIssue: vi.fn().mockRejectedValue(new RedmineError('caído')) }));
     mock.historial.findFirst.mockResolvedValue(movimiento());
     await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: false });
   });
@@ -287,7 +288,74 @@ describe('commentOnLatestMovement', () => {
     mock.envioServicio.findFirst.mockResolvedValue({ diagnostico: null, servicio: { nombre: 'Tecno SA' } });
 
     await commentOnLatestMovement(3, 'envioService');
-    expect(client.addNote).toHaveBeenCalledWith(22021, expect.stringContaining('servicio externo Tecno SA'));
+    expect(client.updateIssue).toHaveBeenCalledWith(22021, { notes: expect.stringContaining('servicio externo Tecno SA') });
+  });
+});
+
+describe('commentOnLatestMovement con el ticket cerrado', () => {
+  const cerrado = (over: Partial<RedmineClient> = {}) => fakeClient({
+    getIssue: vi.fn().mockResolvedValue({ id: 22021, subject: 'x', statusId: 5 }),
+    ...over,
+  });
+
+  it('con el equipo en Mantenimiento lo reabre en En curso y lo deja abierto', async () => {
+    const client = cerrado();
+    configureRedmineForTests(client, '', 2);
+    mock.historial.findFirst.mockResolvedValue(movimiento({ accion: 'ENVIO_SOPORTE' }));
+
+    await expect(commentOnLatestMovement(3, 'entrada')).resolves.toEqual({ ticket: '22021', ok: true, ticketCerrado: 'reabierto' });
+    expect(client.updateIssue).toHaveBeenCalledTimes(1);
+    expect(client.updateIssue).toHaveBeenCalledWith(22021, { notes: expect.stringContaining('PROSEGUIT reabrió el ticket'), statusId: 2 });
+  });
+
+  it('con el trabajo terminado comenta y lo deja en Resuelta, sin volver a cerrarlo', async () => {
+    const client = cerrado({ getIssue: vi.fn().mockResolvedValue({ id: 22021, subject: 'x', statusId: 6 }) });
+    configureRedmineForTests(client, '', 2, 3);
+    mock.historial.findFirst.mockResolvedValue(movimiento());
+
+    await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: true, ticketCerrado: 'resuelto' });
+    expect(client.updateIssue).toHaveBeenCalledTimes(1);
+    expect(client.updateIssue).toHaveBeenCalledWith(22021, { notes: expect.stringContaining('SALIDA'), statusId: 3 });
+  });
+
+  it('si Redmine no deja pasar directo de cerrado a Resuelta, lo reabre y después lo resuelve', async () => {
+    const client = cerrado({
+      updateIssue: vi.fn()
+        .mockRejectedValueOnce(new RedmineError('Redmine respondió 422', 422))
+        .mockResolvedValue(undefined),
+    });
+    configureRedmineForTests(client, '', 2, 3);
+    mock.historial.findFirst.mockResolvedValue(movimiento());
+
+    await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: true, ticketCerrado: 'resuelto' });
+    expect(client.updateIssue).toHaveBeenNthCalledWith(2, 22021, { notes: expect.stringContaining('SALIDA'), statusId: 2 });
+    expect(client.updateIssue).toHaveBeenNthCalledWith(3, 22021, { statusId: 3 });
+  });
+
+  it('si comentó pero no pudo pasarlo a Resuelta, lo avisa', async () => {
+    const client = cerrado({
+      updateIssue: vi.fn()
+        .mockRejectedValueOnce(new RedmineError('Redmine respondió 422', 422))
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new RedmineError('Redmine respondió 422', 422)),
+    });
+    configureRedmineForTests(client);
+    mock.historial.findFirst.mockResolvedValue(movimiento());
+    await expect(commentOnLatestMovement(3, 'paseAStock')).resolves.toEqual({ ticket: '22021', ok: true, ticketCerrado: 'quedoAbierto' });
+  });
+
+  it('si Redmine no deja reabrirlo, no rompe la acción', async () => {
+    configureRedmineForTests(cerrado({ updateIssue: vi.fn().mockRejectedValue(new RedmineError('sin permiso', 403)) }));
+    mock.historial.findFirst.mockResolvedValue(movimiento());
+    await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: false, ticketCerrado: 'sinPermiso' });
+  });
+
+  it('si no puede leer el estado, comenta igual sin cambiarlo', async () => {
+    const client = fakeClient({ getIssue: vi.fn().mockRejectedValue(new RedmineError('Redmine no respondió')) });
+    configureRedmineForTests(client);
+    mock.historial.findFirst.mockResolvedValue(movimiento());
+    await expect(commentOnLatestMovement(3, 'salida')).resolves.toEqual({ ticket: '22021', ok: true });
+    expect(client.updateIssue).toHaveBeenCalledWith(22021, { notes: expect.any(String) });
   });
 });
 

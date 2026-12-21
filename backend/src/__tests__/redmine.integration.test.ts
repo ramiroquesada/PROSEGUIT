@@ -20,9 +20,11 @@ const redmine = {
   }),
   getIssue: vi.fn(async (issueId: number) => {
     if (issueId === 99999) throw new RedmineError('Redmine respondió 404', 404);
-    return { id: issueId, subject: 'Ticket existente' };
+    // 77777 = ticket cerrado (estado 5, Cerrada)
+    return { id: issueId, subject: 'Ticket existente', statusId: issueId === 77777 ? 5 : 1 };
   }),
-  addNote: vi.fn(async (_issueId: number, _notes: string) => {}),
+  getClosedStatusIds: vi.fn(async () => new Set([5, 6])),
+  updateIssue: vi.fn(async (_issueId: number, _cambios: { notes?: string; statusId?: number }) => {}),
 };
 
 let oficinaId: number;
@@ -39,8 +41,8 @@ async function crearEquipo(modelo: string) {
 }
 
 function ultimaNota() {
-  const llamada = redmine.addNote.mock.calls.at(-1);
-  return llamada ? { issueId: llamada[0], notes: llamada[1] } : null;
+  const llamada = redmine.updateIssue.mock.calls.filter((c) => c[1].notes).at(-1);
+  return llamada ? { issueId: llamada[0], notes: llamada[1].notes } : null;
 }
 
 beforeAll(async () => {
@@ -230,5 +232,19 @@ describe('Redmine — comentarios en el ticket de la ENTRADA', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ oficinaDestinoId: oficinaId, motivo: 'Mal', reemplazaEquipoId: nuevo.id });
     expect(otraOficina.status).toBe(400);
+  });
+
+  it('ticket cerrado: la ENTRADA lo reabre y la SALIDA comenta y lo deja en Resuelta', async () => {
+    const { id } = await crearEquipo('Equipo Test Redmine Cerrado');
+    const entrada = await api.post(`/api/v1/equipment/${id}/send-to-support`).set('Authorization', `Bearer ${adminToken}`)
+      .send({ motivo: 'Volvió a fallar', ticket: '77777', comentarRedmine: true });
+    expect(entrada.status).toBe(200);
+    expect(entrada.body.redmineComentario).toEqual({ ticket: '77777', ok: true, ticketCerrado: 'reabierto' });
+    expect(redmine.updateIssue).toHaveBeenLastCalledWith(77777, expect.objectContaining({ statusId: 2 }));
+
+    const salida = await api.post(`/api/v1/equipment/${id}/exit`).set('Authorization', `Bearer ${adminToken}`)
+      .send({ motivo: 'Listo', comentarRedmine: true });
+    expect(salida.body.redmineComentario).toEqual({ ticket: '77777', ok: true, ticketCerrado: 'resuelto' });
+    expect(redmine.updateIssue).toHaveBeenLastCalledWith(77777, expect.objectContaining({ statusId: 3 }));
   });
 });

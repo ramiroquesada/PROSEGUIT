@@ -24,9 +24,11 @@ export interface RedmineClient {
   /** Crea el issue y devuelve su id */
   createIssue(issue: NuevoIssue): Promise<number>;
   /** Datos básicos de un issue; RedmineError con status 404 si no existe */
-  getIssue(issueId: number): Promise<{ id: number; subject: string }>;
-  /** Agrega un comentario (nota) a un issue existente */
-  addNote(issueId: number, notes: string): Promise<void>;
+  getIssue(issueId: number): Promise<{ id: number; subject: string; statusId: number }>;
+  /** Ids de los estados cerrados de Redmine (Cerrada, Rechazada…); se piden una vez y quedan guardados */
+  getClosedStatusIds(): Promise<Set<number>>;
+  /** Agrega un comentario y, opcionalmente, cambia el estado del issue */
+  updateIssue(issueId: number, cambios: { notes?: string; statusId?: number }): Promise<void>;
 }
 
 export class RedmineError extends Error {
@@ -78,6 +80,8 @@ export function createRedmineClient(
     return (texto ? JSON.parse(texto) : undefined) as T;
   }
 
+  let estadosCerrados: Promise<Set<number>> | null = null;
+
   return {
     async findIssueBySubject(texto) {
       const params = new URLSearchParams({
@@ -111,14 +115,21 @@ export function createRedmineClient(
     },
 
     async getIssue(issueId) {
-      const data = await request<{ issue: { id: number; subject: string } }>(`/issues/${issueId}.json`);
-      return { id: data.issue.id, subject: data.issue.subject };
+      const data = await request<{ issue: { id: number; subject: string; status: { id: number } } }>(`/issues/${issueId}.json`);
+      return { id: data.issue.id, subject: data.issue.subject, statusId: data.issue.status.id };
     },
 
-    async addNote(issueId, notes) {
+    getClosedStatusIds() {
+      estadosCerrados ??= request<{ issue_statuses: { id: number; is_closed?: boolean }[] }>('/issue_statuses.json')
+        .then((data) => new Set(data.issue_statuses.filter((s) => s.is_closed).map((s) => s.id)))
+        .catch((error) => { estadosCerrados = null; throw error; });
+      return estadosCerrados;
+    },
+
+    async updateIssue(issueId, { notes, statusId }) {
       await request<void>(`/issues/${issueId}.json`, {
         method: 'PUT',
-        body: JSON.stringify({ issue: { notes } }),
+        body: JSON.stringify({ issue: { ...(notes ? { notes } : {}), ...(statusId ? { status_id: statusId } : {}) } }),
       });
     },
   };

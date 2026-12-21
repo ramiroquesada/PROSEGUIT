@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.11.1] - 2026-12-21
+
+### Cambiado
+
+- **Tickets cerrados en Redmine**: un ticket cerrado no acepta comentarios, así que PROSEGUIT lo reabre según la acción. Si el equipo entra o sigue en Mantenimiento (ENTRADA con un ticket cerrado, service, cambio de oficina asignada), lo reabre en *En curso* y lo deja abierto. Si el trabajo terminó (SALIDA, pase a Stock o Depósito, reemplazo), deja el comentario y lo pasa a *Resuelta*: PROSEGUIT no cierra tickets, eso lo hace una persona en Redmine.
+- La ficha dice qué pasó con el ticket (reabierto, comentado y Resuelta, o que Redmine no dejó reabrirlo).
+- Variables opcionales `REDMINE_REOPEN_STATUS_ID` (por defecto 2, En curso) y `REDMINE_RESOLVED_STATUS_ID` (por defecto 3, Resuelta). El usuario PROSEGUIT de Redmine necesita poder reabrir un ticket cerrado y pasarlo a Resuelta (flujo de trabajo de su rol); no necesita poder cerrarlo.
+
 ## [2.11.0] - 2026-12-21
 
 ### Agregado

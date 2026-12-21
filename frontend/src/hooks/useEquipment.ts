@@ -21,7 +21,12 @@ interface EquipmentFilters {
 /** Lo que agregan las acciones de equipo cuando PROSEGUIT está conectado a Redmine */
 export interface AccionRedmine {
   /** Comentario en el ticket: null si no se pidió o no había ticket de Redmine */
-  redmineComentario?: { ticket: string; ok: boolean } | null;
+  redmineComentario?: {
+    ticket: string;
+    ok: boolean;
+    /** Si el ticket estaba cerrado: reabierto (queda abierto), resuelto (queda Resuelta), quedoAbierto o sinPermiso */
+    ticketCerrado?: 'reabierto' | 'resuelto' | 'quedoAbierto' | 'sinPermiso';
+  } | null;
 }
 
 /** Equipo de una oficina que está en Mantenimiento, con el ticket de su ENTRADA */

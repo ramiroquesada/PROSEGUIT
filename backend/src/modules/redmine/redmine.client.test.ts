@@ -70,11 +70,32 @@ describe('createRedmineClient', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     const client = createRedmineClient(config, fetchMock);
 
-    await expect(client.addNote(22021, 'Hola')).resolves.toBeUndefined();
+    await expect(client.updateIssue(22021, { notes: 'Hola' })).resolves.toBeUndefined();
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('http://redmine.test/issues/22021.json');
     expect(init.method).toBe('PUT');
     expect(JSON.parse(init.body)).toEqual({ issue: { notes: 'Hola' } });
+  });
+
+  it('cambia el estado junto con el comentario', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    await createRedmineClient(config, fetchMock).updateIssue(22021, { notes: 'Hola', statusId: 2 });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ issue: { notes: 'Hola', status_id: 2 } });
+  });
+
+  it('lee los estados cerrados una sola vez', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(200, {
+      issue_statuses: [{ id: 1, name: 'Nueva', is_closed: false }, { id: 5, name: 'Cerrada', is_closed: true }, { id: 6, name: 'Rechazada', is_closed: true }],
+    }));
+    const client = createRedmineClient(config, fetchMock);
+    await expect(client.getClosedStatusIds()).resolves.toEqual(new Set([5, 6]));
+    await client.getClosedStatusIds();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('getIssue devuelve el estado', async () => {
+    const client = createRedmineClient(config, vi.fn().mockResolvedValue(respuesta(200, { issue: { id: 7, subject: 'a', status: { id: 5, name: 'Cerrada' } } })));
+    await expect(client.getIssue(7)).resolves.toEqual({ id: 7, subject: 'a', statusId: 5 });
   });
 
   it('getIssue da 404 como RedmineError con status', async () => {

@@ -26,11 +26,17 @@ export const REINTENTO_LOTE = 20;
 
 let client: RedmineClient | null = env.redmine.enabled ? createRedmineClient(env.redmine) : null;
 let appPublicUrl = env.appPublicUrl;
+/** Estado en el que PROSEGUIT reabre un ticket cerrado (por defecto 2, En curso) */
+let estadoReabierto = env.redmine.reopenStatusId;
+/** Estado en el que queda un ticket cerrado cuando el trabajo terminó (por defecto 3, Resuelta) */
+let estadoResuelto = env.redmine.resolvedStatusId;
 
 /** Sólo para tests */
-export function configureRedmineForTests(nuevo: RedmineClient | null, url = '') {
+export function configureRedmineForTests(nuevo: RedmineClient | null, url = '', reabrirEn = 2, resolverEn = 3) {
   client = nuevo;
   appPublicUrl = url;
+  estadoReabierto = reabrirEn;
+  estadoResuelto = resolverEn;
   enCurso.clear();
 }
 
@@ -223,6 +229,22 @@ export function startRedmineRetryLoop() {
  * al equipo de Mantenimiento heredan el ticket de la ENTRADA; la asignación
  * desde Stock usa el que eligió el técnico (equipo de reemplazo).
  */
+/**
+ * Resultado del comentario, para el aviso en la ficha. ticketCerrado dice qué
+ * se hizo si el ticket estaba cerrado: reabierto (queda abierto),
+ * resuelto (comentado y en Resuelta), quedoAbierto (comentado, pero no se pudo
+ * pasar a Resuelta) o sinPermiso
+ * (Redmine no dejó reabrirlo).
+ */
+export interface ResultadoComentario {
+  ticket: string;
+  ok: boolean;
+  ticketCerrado?: 'reabierto' | 'resuelto' | 'quedoAbierto' | 'sinPermiso';
+}
+
+/** Movimientos con el equipo todavía en Mantenimiento: un ticket cerrado se reabre y queda abierto */
+const SIGUE_EN_MANTENIMIENTO: MovimientoComentado[] = ['entrada', 'envioService', 'retornoService', 'cambioAsignada'];
+
 export type MovimientoComentado =
   | 'entrada' | 'salida' | 'envioService' | 'retornoService'
   | 'cambioAsignada' | 'paseAStock' | 'paseADeposito' | 'asignacion';
@@ -304,7 +326,7 @@ export function esTicketRedmine(ticket: string | null | undefined): ticket is st
 export async function commentOnLatestMovement(
   equipoId: number,
   tipo: MovimientoComentado,
-): Promise<{ ticket: string; ok: boolean } | null> {
+): Promise<ResultadoComentario | null> {
   if (!client) return null;
   const h = await prisma.historial.findFirst({
     where: { equipoId },
@@ -323,13 +345,59 @@ export async function commentOnLatestMovement(
     extra = { servicio: envio?.servicio.nombre, diagnostico: tipo === 'retornoService' ? envio?.diagnostico : null };
   }
 
+  const issueId = Number(h.ticket);
+  const nota = buildNote(tipo, h, extra);
+  let cerradoEn: number | null = null;
   try {
-    await client.addNote(Number(h.ticket), buildNote(tipo, h, extra));
-    logger.info({ historialId: h.id, ticket: h.ticket, tipo }, 'Comentario agregado en Redmine');
-    return { ticket: h.ticket, ok: true };
+    // Un ticket cerrado no acepta comentarios: hay que reabrirlo
+    const [issue, cerrados] = await Promise.all([client.getIssue(issueId), client.getClosedStatusIds()]);
+    if (cerrados.has(issue.statusId)) cerradoEn = issue.statusId;
+  } catch (error) {
+    // Sin poder ver el estado se intenta comentar igual
+    logger.warn({ ticket: h.ticket, err: error instanceof Error ? error.message : error }, 'No se pudo leer el estado del ticket en Redmine');
+  }
+
+  try {
+    if (cerradoEn === null) {
+      await client.updateIssue(issueId, { notes: nota });
+      logger.info({ historialId: h.id, ticket: h.ticket, tipo }, 'Comentario agregado en Redmine');
+      return { ticket: h.ticket, ok: true };
+    }
+
+    if (SIGUE_EN_MANTENIMIENTO.includes(tipo)) {
+      // Hay trabajo pendiente: se reabre y queda abierto
+      await client.updateIssue(issueId, {
+        notes: `${nota}\n\nPROSEGUIT reabrió el ticket porque el equipo está en Mantenimiento.`,
+        statusId: estadoReabierto,
+      });
+      logger.info({ historialId: h.id, ticket: h.ticket, tipo }, 'Ticket reabierto en Redmine');
+      return { ticket: h.ticket, ok: true, ticketCerrado: 'reabierto' };
+    }
+
+    // Trabajo terminado: el usuario PROSEGUIT no puede cerrar tickets, así que
+    // queda en Resuelta con el comentario. Primero directo de cerrado a Resuelta;
+    // si el flujo de Redmine no lo permite, se reabre y después se resuelve.
+    try {
+      await client.updateIssue(issueId, { notes: nota, statusId: estadoResuelto });
+    } catch (error) {
+      if (!(error instanceof RedmineError) || error.status === undefined) throw error;
+      await client.updateIssue(issueId, { notes: nota, statusId: estadoReabierto });
+      try {
+        await client.updateIssue(issueId, { statusId: estadoResuelto });
+      } catch (segundo) {
+        logger.warn({ ticket: h.ticket, err: segundo instanceof Error ? segundo.message : segundo }, 'Se comentó en el ticket pero no se pudo pasar a Resuelta');
+        return { ticket: h.ticket, ok: true, ticketCerrado: 'quedoAbierto' };
+      }
+    }
+    logger.info({ historialId: h.id, ticket: h.ticket, tipo, cerradoEn }, 'Comentario agregado en ticket cerrado (queda Resuelta)');
+    return { ticket: h.ticket, ok: true, ticketCerrado: 'resuelto' };
   } catch (error) {
     logger.warn({ historialId: h.id, ticket: h.ticket, err: error instanceof Error ? error.message : error }, 'No se pudo comentar en Redmine');
-    return { ticket: h.ticket, ok: false };
+    return {
+      ticket: h.ticket,
+      ok: false,
+      ...(cerradoEn !== null ? { ticketCerrado: 'sinPermiso' as const } : {}),
+    };
   }
 }
 
