@@ -1198,6 +1198,58 @@
   color: var(--color-warning-hover);
 }
 
+.timelineTicketRow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.timelineTicketBtn {
+  padding: 1px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-primary);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+}
+
+/* Reemplazo desde Stock: equipos de la oficina destino en Mantenimiento */
+.replacementList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.replacementTicket {
+  margin-left: var(--space-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+/* Casilla para comentar en el ticket de Redmine */
+.redmineCheck {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
 /* ENTRADA: pregunta obligatoria por el ticket */
 .ticketQuestion {
   display: flex;

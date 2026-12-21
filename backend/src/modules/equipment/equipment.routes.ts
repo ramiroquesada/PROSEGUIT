@@ -84,6 +84,7 @@ router.get('/stock/export', controller.exportStockHandler);
 router.get('/types', controller.typesHandler);
 router.get('/next-serie', controller.nextSerieHandler);
 router.get('/stock', controller.stockHandler);
+router.get('/maintenance-tickets', controller.maintenanceTicketsHandler);
 router.get('/:id', controller.getByIdHandler);
 router.post('/', validate(createEquipmentSchema), controller.createHandler);
 router.put('/:id', validate(updateEquipmentSchema), controller.updateHandler);

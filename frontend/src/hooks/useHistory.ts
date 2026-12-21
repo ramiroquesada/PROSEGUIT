@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api-client';
 
 interface HistorialEntry {
@@ -7,7 +7,7 @@ interface HistorialEntry {
   motivo: string;
   comentario: string | null;
   ticket?: string | null;
-  /** ENTRADA registrada sin ticket: lo crea el sistema de tickets */
+  /** ENTRADA registrada sin ticket: PROSEGUIT lo crea en Redmine */
   ticketPendiente?: boolean;
   fecha: string;
   equipo: { id: number; serie: number; modelo: string | null; tipoEquipo: { nombre: string } } | null;
@@ -15,7 +15,11 @@ interface HistorialEntry {
   oficinaOrigen: { id: number; nombre: string } | null;
   oficinaDestino: { id: number; nombre: string } | null;
   /** En EDICION: { cambios: { campo: { antes, despues } } } */
-  metadata?: { cambios?: Record<string, { antes: string | null; despues: string | null }> } | null;
+  metadata?: {
+    cambios?: Record<string, { antes: string | null; despues: string | null }>;
+    /** ASIGNACION desde Stock que reemplaza a un equipo en Mantenimiento */
+    reemplazaA?: { id: number; serie: number };
+  } | null;
 }
 
 interface HistoryFilters {
@@ -55,6 +59,31 @@ export function useEquipmentHistory(equipoId: number) {
     queryKey: ['history', 'equipment', equipoId],
     queryFn: () => api.get<HistorialEntry[]>(`/history/equipment/${equipoId}`),
     enabled: equipoId > 0,
+  });
+}
+
+/** Si el backend está configurado para crear tickets en Redmine */
+export function useRedmineStatus() {
+  return useQuery({
+    queryKey: ['history', 'redmine'],
+    queryFn: () => api.get<{ enabled: boolean }>('/history/redmine'),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Crea ahora el ticket de Redmine de una ENTRADA que quedó pendiente */
+export function useCreateRedmineTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ historialId }: { historialId: number; equipoId: number }) =>
+      api.post<{ historialId: number; ticket: string }>(`/history/${historialId}/redmine-ticket`),
+    onSuccess: (_data, { equipoId }) => {
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', equipoId] });
+    },
+    onError: (_err, { equipoId }) => {
+      // Puede que otro (el reintento automático) lo haya creado mientras tanto
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', equipoId] });
+    },
   });
 }
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.10.0
+# PROSEGUIT v2.11.0
 
 **Sistema de Gestión de Inventario IT**
 
@@ -30,7 +30,7 @@
 | [AGENTS.md](AGENTS.md) | Instrucciones cortas para agentes de IA (sobre todo para deployar) |
 | [CHANGELOG.md](CHANGELOG.md) | Historial de versiones |
 | [docs/VERSIONADO_Y_DEPLOY.md](docs/VERSIONADO_Y_DEPLOY.md) | Cómo se arma una versión, se despliega y se vuelve atrás |
-| [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md) | API para el sistema de tickets (Redmine): entradas sin ticket, devolución del número, consultas |
+| [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md) | Tickets en Redmine: cómo PROSEGUIT los crea, configuración y API de consulta |
 | [docs/README.md](docs/README.md) | Índice de `docs/`: qué documentos están vigentes y cuáles son históricos |
 | `.claude/agents/`, `.claude/skills/` | Agentes y skills de Claude Code para este proyecto (API, CSS, migración, DB, tests) |
 
@@ -116,7 +116,7 @@
 | **Hoja de entrega** | Imprimible desde la ficha, con espacio para firmas |
 | **Usuarios y accesos** | Roles ADMIN / TECNICO, registro de accesos, bloqueo tras 5 intentos fallidos, cierre de sesiones |
 | **Auth** | JWT access (15 min) + refresh con rotación; **todas las sesiones vencen a las 00:00** (hora de Uruguay) |
-| **Integración con tickets** | API con clave propia para que el sistema de tickets (Redmine) cree los tickets de las ENTRADAS sin ticket y devuelva el número |
+| **Tickets en Redmine** | Al registrar una ENTRADA sin ticket, PROSEGUIT crea el ticket en Redmine y guarda el número; si Redmine no responde, queda pendiente y se reintenta. Además, una API con clave propia para consultas desde otros sistemas |
 
 ---
 
@@ -136,7 +136,7 @@
 | **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
 | **Logging** | Pino + request-id | 10.x |
-| **Tests** | Vitest (259 unitarios, 52 de integración) | 4.x |
+| **Tests** | Vitest (295 unitarios, 60 de integración) | 4.x |
 | **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`
@@ -329,7 +329,7 @@ Todo requiere `Authorization: Bearer <accessToken>` salvo `POST /auth/login`, `P
 
 ### Usar la API desde otro sistema
 
-**Para el sistema de tickets hay una API propia:** `/api/v1/integration`, con clave (`X-Api-Key`) en lugar de usuario, que no vence. Todo lo necesario está en [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md).
+**Los tickets de Redmine los crea PROSEGUIT** al registrar una ENTRADA sin ticket. **Para consultas desde otros sistemas hay una API propia:** `/api/v1/integration`, con clave (`X-Api-Key`) en lugar de usuario, que no vence. Todo lo necesario está en [docs/INTEGRACION_TICKETS.md](docs/INTEGRACION_TICKETS.md).
 
 El resto de la API está pensada para la propia app (usuarios humanos). Si otro sistema la usara:
 

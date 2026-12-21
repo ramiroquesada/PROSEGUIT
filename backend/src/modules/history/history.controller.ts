@@ -6,6 +6,8 @@ import { sendCsv, EXPORT_LIMIT } from '../../utils/csv.js';
 import { ACCION_LABEL } from '../../utils/export-labels.js';
 import { parseDayRange } from '../../utils/day-range.js';
 import { enumValue, nonEmptyString, positiveInt } from '../../utils/query-params.js';
+import { AppError } from '../../middleware/error-handler.js';
+import { createTicketForHistory, isRedmineEnabled } from '../redmine/redmine.service.js';
 
 function historyFilters(req: Request) {
   return {
@@ -43,4 +45,17 @@ export async function exportHandler(req: Request, res: Response) {
 export async function equipmentHistoryHandler(req: Request, res: Response) {
   const data = await historyService.getEquipmentHistory(Number(req.params.equipoId));
   res.json(data);
+}
+
+/** Si PROSEGUIT está configurado para crear tickets en Redmine */
+export async function redmineStatusHandler(_req: Request, res: Response) {
+  res.json({ enabled: isRedmineEnabled() });
+}
+
+/** Crea ahora el ticket de Redmine de un registro que quedó pendiente */
+export async function createRedmineTicketHandler(req: Request, res: Response) {
+  const historialId = positiveInt(req.params.id);
+  if (!historialId) throw new AppError(400, 'Registro inválido');
+  const ticket = await createTicketForHistory(historialId);
+  res.json({ historialId, ticket });
 }

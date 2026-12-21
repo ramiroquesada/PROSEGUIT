@@ -38,6 +38,10 @@ const testEnv: NodeJS.ProcessEnv = {
   JWT_EXPIRES_IN: '15m',
   JWT_REFRESH_EXPIRES_IN: '1d',
   INTEGRATION_API_KEY: 'qa-integration-key-for-isolated-tests',
+  // Nunca contra un Redmine de verdad, aunque el .env local lo tenga configurado:
+  // los tests de Redmine usan un cliente simulado.
+  REDMINE_URL: '',
+  REDMINE_API_KEY: '',
 };
 
 function run(label: string, cli: string, args: string[]) {

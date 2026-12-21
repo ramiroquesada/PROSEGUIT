@@ -49,7 +49,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `PATCH /equipment/:id/stock-stage` — body: `{etapa: 'A_REVISAR'|'LISTO', comentario?, condicion?}` — sólo equipos en Stock
 - `POST /equipment/:id/send-to-stock` — body: `{motivo, comentario?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — pase directo a Stock; 400 si ya está en Stock, prestado o en servicio externo
 - `POST /equipment/:id/send-to-deposit` — body: `{motivo, comentario?, ticket?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — manda a la oficina Depósito (EN_DEPOSITO); 400 si ya está en Depósito, prestado o en servicio externo; 409 si no hay oficina Depósito
-- `POST /equipment/:id/send-to-support` — body: `{motivo, comentario?, ticket?, sinTicket?}` — ENTRADA. Exige `ticket` **o** `sinTicket: true` (ni ambos ni ninguno → 400). Con `sinTicket` el historial queda `ticketPendiente: true`
+- `POST /equipment/:id/send-to-support` — body: `{motivo, comentario?, ticket?, sinTicket?}` — ENTRADA. Exige `ticket` **o** `sinTicket: true` (ni ambos ni ninguno → 400). Con `sinTicket` el historial queda `ticketPendiente: true`; si Redmine está configurado se crea el ticket ahí mismo y la respuesta trae `redmineTicket` (número o null si falló)
 - `POST /equipment/:id/send-to-service` — body: `{servicioId, motivo}`
 - `POST /equipment/:id/return-from-service` — body: `{diagnostico?}`
 - `PATCH /equipment/:id/stock-reservation` — body: `{oficinaId: number|null, nota?}` — reserva un equipo en Stock para una oficina (null la libera)
@@ -132,6 +132,16 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `GET /access-log` — paginado; filtros `evento`, `ficha`, `desde`, `hasta`
 - `GET /access-log/summary` — `{loginsOk, fallidos, bloqueos}` de las últimas 24 h
 - `POST /auth/login` responde **429** tras 5 intentos fallidos en 15 min para la misma ficha
+
+### Redmine en las acciones de equipo
+- `transfer`, `send-to-support` (con ticket), `exit`, `send-to-service`, `return-from-service`, `send-to-stock`, `send-to-deposit` aceptan `comentarRedmine?: boolean` → la respuesta trae `redmineComentario: {ticket, ok} | null`. Con Redmine configurado, un `ticket` numérico que no existe en Redmine → 400
+- En Mantenimiento, si no se manda `ticket`, esas acciones heredan el de la ENTRADA
+- `transfer` desde Stock acepta `reemplazaEquipoId` (equipo de la oficina destino que está en Mantenimiento; si no → 400)
+- `GET /equipment/maintenance-tickets?oficinaId=N` → `[{equipoId, serie, tipo, modelo, historialId, ticket, ticketPendiente, motivo, fecha}]`
+
+### History — Redmine
+- `GET /history/redmine` → `{enabled}`
+- `POST /history/:id/redmine-ticket` → `{historialId, ticket}`; 503 sin Redmine configurado, 502 si Redmine falla, 409 si el registro no espera ticket, 404 si no existe
 
 ### Integration (`/integration`, sólo con `X-Api-Key`)
 Clave = `INTEGRATION_API_KEY` del backend (en los tests de integración: `qa-integration-key-for-isolated-tests`). Sin clave configurada → 503; clave ausente o incorrecta → 401. No acepta JWT.

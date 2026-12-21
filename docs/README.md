@@ -6,7 +6,7 @@ La referencia técnica vigente es [CLAUDE.md](../CLAUDE.md) en la raíz. Si algo
 
 | Documento | Contenido |
 |-----------|-----------|
-| [INTEGRACION_TICKETS.md](INTEGRACION_TICKETS.md) | API para el sistema de tickets (Redmine): clave, endpoints, flujo de las ENTRADAS sin ticket |
+| [INTEGRACION_TICKETS.md](INTEGRACION_TICKETS.md) | Tickets en Redmine: cómo PROSEGUIT los crea, configuración, y la API de consulta con clave |
 | [VERSIONADO_Y_DEPLOY.md](VERSIONADO_Y_DEPLOY.md) | Cómo se numera una versión, `release:check`, `scripts/deploy.sh`, backups y vuelta atrás |
 | [MOVIMIENTO_INDIVIDUAL_OFICINAS.md](MOVIMIENTO_INDIVIDUAL_OFICINAS.md) | "Mover oficina" desde Ubicaciones y sus garantías (transacción, auditoría) |
 | [REGISTRO_ANOMALIAS_MIGRACION.md](REGISTRO_ANOMALIAS_MIGRACION.md) | Tablas `ejecucion_migracion` / `anomalia_migracion` que deja la importación desde seguit v1 |

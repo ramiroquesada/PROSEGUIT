@@ -3,6 +3,10 @@ import * as equipmentService from './equipment.service.js';
 import { parsePagination } from '../../utils/pagination.js';
 import { sendCsv, EXPORT_LIMIT, formatFechaUy, formatDiaUtc } from '../../utils/csv.js';
 import { estadoReal, CONDICION_LABEL, ETAPA_LABEL } from '../../utils/export-labels.js';
+import {
+  assertTicketExists, commentOnLatestMovement, createTicketForLatestEntrada, ensureTicketForCurrentEntrada,
+  isRedmineEnabled, type MovimientoComentado,
+} from '../redmine/redmine.service.js';
 
 export async function listHandler(req: Request, res: Response) {
   const result = await equipmentService.listEquipment(parsePagination(req.query), equipmentFilters(req));
@@ -97,49 +101,73 @@ export async function updateHandler(req: Request, res: Response) {
   res.json(equipo);
 }
 
+/**
+ * Acción de equipo con Redmine: verifica que el ticket escrito exista, crea
+ * antes el ticket pendiente de la ENTRADA (así la acción lo hereda) y, si se
+ * pidió, deja el comentario en el ticket. Sin Redmine configurado no hace nada.
+ */
+async function conRedmine<T extends object>(
+  req: Request,
+  tipo: MovimientoComentado | ((equipo: T) => MovimientoComentado),
+  accion: (id: number) => Promise<T>,
+) {
+  const id = Number(req.params.id);
+  const comentar = req.body.comentarRedmine === true && isRedmineEnabled();
+  if (isRedmineEnabled()) {
+    await assertTicketExists(req.body.ticket);
+    if (comentar) await ensureTicketForCurrentEntrada(id);
+  }
+  const equipo = await accion(id);
+  const redmineComentario = comentar
+    ? await commentOnLatestMovement(id, typeof tipo === 'function' ? tipo(equipo) : tipo)
+    : null;
+  return { ...equipo, redmineComentario };
+}
+
 export async function transferHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.transferEquipment(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  // En Mantenimiento cambia la oficina asignada; desde Stock entrega el equipo
+  // (por ejemplo, de reemplazo de otro que está en Mantenimiento con ticket).
+  res.json(await conRedmine(
+    req,
+    (equipo: { oficina: { tipo: string } }) => (equipo.oficina.tipo === 'MANTENIMIENTO' ? 'cambioAsignada' : 'asignacion'),
+    (id) => equipmentService.transferEquipment(id, req.body, req.user!.userId),
+  ));
 }
 
 export async function sendToSupportHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.sendToSupport(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
+  const result = await conRedmine(
+    req,
+    'entrada',
+    (id) => equipmentService.sendToSupport(id, req.body, req.user!.userId),
   );
-  res.json(equipo);
+  // Sin ticket: PROSEGUIT lo crea en Redmine. Si Redmine falla, la ENTRADA ya
+  // quedó registrada y el ticket queda pendiente para el reintento.
+  const redmineTicket = req.body.sinTicket === true && isRedmineEnabled()
+    ? await createTicketForLatestEntrada(result.id)
+    : null;
+  res.json({ ...result, redmineTicket });
 }
 
 export async function exitHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.exitEquipment(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  res.json(await conRedmine(req, 'salida', (id) => equipmentService.exitEquipment(id, req.body, req.user!.userId)));
 }
 
 export async function sendToServiceHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.sendToService(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  res.json(await conRedmine(req, 'envioService', (id) => equipmentService.sendToService(id, req.body, req.user!.userId)));
 }
 
 export async function returnFromServiceHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.returnFromService(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  res.json(await conRedmine(req, 'retornoService', (id) => equipmentService.returnFromService(id, req.body, req.user!.userId)));
+}
+
+/** Equipos de una oficina que están en Mantenimiento, con el ticket de su ENTRADA (para reemplazos) */
+export async function maintenanceTicketsHandler(req: Request, res: Response) {
+  const oficinaId = Number(req.query.oficinaId);
+  if (!Number.isInteger(oficinaId) || oficinaId <= 0) {
+    res.status(400).json({ error: 'oficinaId inválido' });
+    return;
+  }
+  res.json(await equipmentService.getMaintenanceTicketsForOffice(oficinaId));
 }
 
 export async function typesHandler(_req: Request, res: Response) {
@@ -215,19 +243,9 @@ export async function stockReservationHandler(req: Request, res: Response) {
 }
 
 export async function sendToDepositHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.sendToDeposit(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  res.json(await conRedmine(req, 'paseADeposito', (id) => equipmentService.sendToDeposit(id, req.body, req.user!.userId)));
 }
 
 export async function sendToStockHandler(req: Request, res: Response) {
-  const equipo = await equipmentService.sendToStock(
-    Number(req.params.id),
-    req.body,
-    req.user!.userId,
-  );
-  res.json(equipo);
+  res.json(await conRedmine(req, 'paseAStock', (id) => equipmentService.sendToStock(id, req.body, req.user!.userId)));
 }

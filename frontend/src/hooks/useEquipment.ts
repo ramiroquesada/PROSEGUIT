@@ -18,6 +18,35 @@ interface EquipmentFilters {
   sortDir?: 'asc' | 'desc';
 }
 
+/** Lo que agregan las acciones de equipo cuando PROSEGUIT está conectado a Redmine */
+export interface AccionRedmine {
+  /** Comentario en el ticket: null si no se pidió o no había ticket de Redmine */
+  redmineComentario?: { ticket: string; ok: boolean } | null;
+}
+
+/** Equipo de una oficina que está en Mantenimiento, con el ticket de su ENTRADA */
+export interface TicketEnMantenimiento {
+  equipoId: number;
+  serie: number;
+  tipo: string;
+  modelo: string | null;
+  historialId: number;
+  ticket: string | null;
+  ticketPendiente: boolean;
+  motivo: string;
+  fecha: string;
+}
+
+/** Para entregar un equipo de reemplazo con el mismo ticket */
+export function useMaintenanceTickets(oficinaId: number | null) {
+  return useQuery({
+    queryKey: ['equipment', 'maintenance-tickets', oficinaId],
+    queryFn: () => api.get<TicketEnMantenimiento[]>(`/equipment/maintenance-tickets?oficinaId=${oficinaId}`),
+    enabled: !!oficinaId,
+    staleTime: 30_000,
+  });
+}
+
 export interface Template {
   id: number;
   nombre: string;
@@ -176,8 +205,8 @@ export function useStockReservation() {
 export function useSendToStock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion }) =>
-      api.post(`/equipment/${id}/send-to-stock`, data),
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/send-to-stock`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
@@ -189,8 +218,8 @@ export function useSendToStock() {
 export function useSendToDeposit() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion }) =>
-      api.post(`/equipment/${id}/send-to-deposit`, data),
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/send-to-deposit`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
@@ -202,8 +231,8 @@ export function useSendToDeposit() {
 export function useTransferEquipment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string }) =>
-      api.post(`/equipment/${id}/transfer`, data),
+    mutationFn: ({ id, ...data }: { id: number; oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string; comentarRedmine?: boolean; reemplazaEquipoId?: number }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/transfer`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment', id] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
@@ -216,8 +245,8 @@ export function useTransferEquipment() {
 export function useSendToSupport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; sinTicket?: boolean }) =>
-      api.post(`/equipment/${id}/send-to-support`, data),
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; sinTicket?: boolean; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine & { redmineTicket?: string | null }>(`/equipment/${id}/send-to-support`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
@@ -229,8 +258,8 @@ export function useSendToSupport() {
 export function useExitEquipment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string }) =>
-      api.post(`/equipment/${id}/exit`, data),
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; comentario?: string; ticket?: string; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/exit`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment', id] });
       qc.invalidateQueries({ queryKey: ['equipment'] });
@@ -243,8 +272,8 @@ export function useExitEquipment() {
 export function useSendToService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; servicioId: number; motivo: string; comentario?: string; ticket?: string }) =>
-      api.post(`/equipment/${id}/send-to-service`, data),
+    mutationFn: ({ id, ...data }: { id: number; servicioId: number; motivo: string; comentario?: string; ticket?: string; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/send-to-service`, data),
     onSuccess: (_data, { id }) => {
       // Prefijo completo: refresca ficha, listado, stock y panel de ubicaciones
       qc.invalidateQueries({ queryKey: ['equipment'] });
@@ -257,8 +286,8 @@ export function useSendToService() {
 export function useReturnFromService() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; motivo: string; diagnostico?: string; comentario?: string; ticket?: string }) =>
-      api.post(`/equipment/${id}/return-from-service`, data),
+    mutationFn: ({ id, ...data }: { id: number; motivo: string; diagnostico?: string; comentario?: string; ticket?: string; comentarRedmine?: boolean }) =>
+      api.post<AccionRedmine>(`/equipment/${id}/return-from-service`, data),
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });

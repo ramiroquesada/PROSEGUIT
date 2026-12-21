@@ -2,6 +2,26 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.11.0] - 2026-12-21
+
+### Agregado
+
+- **PROSEGUIT crea el ticket en Redmine**: al confirmar una ENTRADA con "No hay ticket", PROSEGUIT crea el issue en Redmine (proyecto Soporte Informático, tipo Soporte, estado Nueva, prioridad Normal, sin asignar) con el usuario de Redmine propio de PROSEGUIT, y guarda el número en el historial. Ya no hace falta un programa aparte.
+- Si Redmine no responde, la ENTRADA se registra igual y queda "Ticket pendiente": PROSEGUIT reintenta solo cada 10 minutos, y en la ficha hay un botón **Crear ticket ahora**.
+- El asunto del ticket lleva la marca `[PROSEGUIT E<id>]`; antes de crear se busca esa marca en Redmine para no duplicar tickets.
+- Rutas `GET /history/redmine` (si está activo) y `POST /history/:id/redmine-ticket` (crear ahora).
+- **Todo el paso por Mantenimiento queda en el mismo ticket**: la SALIDA, el envío y el retorno de service externo, el cambio de oficina asignada y el pase a Stock o Depósito heredan el ticket de la ENTRADA si no se escribe otro. Si la ENTRADA todavía espera ticket, se crea antes.
+- **Comentario en el ticket de Redmine**: esas acciones (y la ENTRADA con un ticket existente) ofrecen "Agregar un comentario en el ticket N de Redmine", marcado por defecto. La SALIDA avisa que el equipo está listo para retirar (o que quedó en Stock o Depósito); el retorno de service incluye el diagnóstico.
+- **Reemplazo desde Stock**: al asignar un equipo de Stock a una oficina que tiene equipos en Mantenimiento, la ficha pregunta "¿Reemplaza a un equipo de esta oficina?" y usa el mismo ticket; el comentario y el historial dicen a qué serie reemplaza (`GET /equipment/maintenance-tickets?oficinaId=`).
+- Un número de ticket escrito a mano se verifica en Redmine: si no existe, la acción se rechaza (si Redmine no responde, se acepta).
+- Un ticket creado tarde (Redmine caído) avisa en la descripción si el equipo ya salió de Mantenimiento.
+- Variables `REDMINE_URL`, `REDMINE_API_KEY` (sin ellas queda apagado), `REDMINE_PROJECT`, `REDMINE_TRACKER_ID`, `REDMINE_STATUS_ID`, `REDMINE_PRIORITY_ID` y `APP_PUBLIC_URL` (link a la ficha en el ticket).
+
+### Cambiado
+
+- La API de integración (`/api/v1/integration`) sigue disponible para consultas, pero ya no es la que crea los tickets. Sin migraciones.
+- Los tests (unitarios y de integración) fuerzan Redmine apagado aunque el `.env` local lo tenga configurado, para no crear tickets reales.
+
 ## [2.10.0] - 2026-12-18
 
 ### Agregado

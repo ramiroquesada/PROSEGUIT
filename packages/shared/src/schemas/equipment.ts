@@ -32,12 +32,17 @@ export const transferEquipmentSchema = z.object({
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
   ticket: ticketSchema,
+  comentarRedmine: z.boolean().optional(),
+  /** Asignar desde Stock: equipo de la oficina destino (en Mantenimiento) al que reemplaza */
+  reemplazaEquipoId: z.number().int().positive().optional(),
 });
 
 export const sendToSupportSchema = z.object({
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
   ticket: ticketSchema,
+  /** Dejar un comentario en el ticket de Redmine del movimiento (el de la ENTRADA, si se hereda) */
+  comentarRedmine: z.boolean().optional(),
 });
 
 /**
@@ -57,6 +62,7 @@ export const sendToServiceSchema = z.object({
   motivo: z.string().min(1, 'El motivo es obligatorio'),
   comentario: z.string().optional(),
   ticket: ticketSchema,
+  comentarRedmine: z.boolean().optional(),
 });
 
 export const stockStageSchema = z.object({
@@ -77,6 +83,7 @@ export const sendToStockSchema = z.object({
   comentario: z.string().optional(),
   condicion: condicionEquipoSchema.optional(),
   ticket: ticketSchema,
+  comentarRedmine: z.boolean().optional(),
 });
 
 /** Mandar a Depósito (descarte / en desuso): mismos datos que pasar a stock */

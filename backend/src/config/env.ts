@@ -25,7 +25,28 @@ const rawEnvSchema = z.object({
   // Clave del sistema externo de tickets (integración con Redmine). Vacía =
   // la API de integración responde 503 y no acepta pedidos.
   INTEGRATION_API_KEY: z.string().trim().default(''),
+  // Redmine: PROSEGUIT crea el ticket cuando una ENTRADA se registra sin ticket.
+  // Sin URL o sin clave queda apagado y las entradas quedan "ticket pendiente".
+  REDMINE_URL: z.string().trim().default('').refine(
+    (value) => value === '' || /^https?:\/\/[^\s]+$/.test(value),
+    'debe ser una URL http(s), por ejemplo http://10.20.10.191',
+  ),
+  REDMINE_API_KEY: z.string().trim().default(''),
+  REDMINE_PROJECT: z.string().trim().min(1).default('soporte-informatico'),
+  REDMINE_TRACKER_ID: z.coerce.number().int().positive().default(3),
+  REDMINE_STATUS_ID: z.coerce.number().int().positive().default(1),
+  REDMINE_PRIORITY_ID: z.coerce.number().int().positive().default(2),
+  // Dirección de PROSEGUIT para poner el link a la ficha en el ticket (opcional)
+  APP_PUBLIC_URL: z.string().trim().default(''),
 }).superRefine((values, context) => {
+  if (values.REDMINE_URL && !values.REDMINE_API_KEY) {
+    context.addIssue({
+      code: 'custom',
+      path: ['REDMINE_API_KEY'],
+      message: 'es obligatoria si se configura REDMINE_URL',
+    });
+  }
+
   if (values.NODE_ENV !== 'production') return;
 
   const placeholderPattern = /cambiar|placeholder|admin123/i;
@@ -94,6 +115,16 @@ export function parseEnv(source: NodeJS.ProcessEnv) {
     integration: {
       apiKey: result.data.INTEGRATION_API_KEY,
     },
+    redmine: {
+      enabled: Boolean(result.data.REDMINE_URL && result.data.REDMINE_API_KEY),
+      url: result.data.REDMINE_URL.replace(/\/+$/, ''),
+      apiKey: result.data.REDMINE_API_KEY,
+      project: result.data.REDMINE_PROJECT,
+      trackerId: result.data.REDMINE_TRACKER_ID,
+      statusId: result.data.REDMINE_STATUS_ID,
+      priorityId: result.data.REDMINE_PRIORITY_ID,
+    },
+    appPublicUrl: result.data.APP_PUBLIC_URL.replace(/\/+$/, ''),
   } as const;
 }
 

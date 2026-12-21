@@ -83,6 +83,21 @@ const SALIDA_DE_STOCK = { stockEtapa: null, stockDesde: null, reservadoParaId: n
  * ENTRADA (p. ej. falla de fábrica detectada en Stock), lo sigue siendo
  * mientras esté en Mantenimiento.
  */
+/**
+ * Ticket de la ENTRADA que trajo al equipo a donde está (Mantenimiento). La
+ * SALIDA y el envío y retorno de service lo heredan si no se escribe otro,
+ * así todo el paso por Mantenimiento queda bajo el mismo ticket. Si llegó por
+ * otro camino (datos viejos), no hereda nada.
+ */
+export async function ticketDeEntradaActual(equipo: { id: number; oficinaId: number }, db: Db = prisma): Promise<string | null> {
+  const llegada = await db.historial.findFirst({
+    where: { equipoId: equipo.id, oficinaDestinoId: equipo.oficinaId },
+    orderBy: { id: 'desc' },
+    select: { accion: true, ticket: true },
+  });
+  return llegada?.accion === 'ENVIO_SOPORTE' ? llegada.ticket : null;
+}
+
 async function sigueSiendoNuevo(equipo: { id: number; estado: EstadoEquipo; oficina: { tipo: string } }, db: Db = prisma) {
   if (equipo.estado === 'NUEVO') return true;
   if (equipo.oficina.tipo !== 'MANTENIMIENTO') return false;
@@ -453,6 +468,7 @@ export async function transferEquipment(id: number, data: {
   motivo: string;
   comentario?: string;
   ticket?: string;
+  reemplazaEquipoId?: number;
 }, usuarioId: number) {
   return withEquipmentLock(id, async (db) => {
     const equipo = await db.equipo.findUnique({
@@ -490,7 +506,7 @@ export async function transferEquipment(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket: data.ticket || await ticketDeEntradaActual(equipo, db),
           },
         },
       },
@@ -515,7 +531,7 @@ export async function transferEquipment(id: number, data: {
  */
 async function assignFromStock(
   equipo: { id: number; estado: EstadoEquipo; oficinaId: number },
-  data: { oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string },
+  data: { oficinaDestinoId: number; motivo: string; comentario?: string; ticket?: string; reemplazaEquipoId?: number },
   usuarioId: number,
   db: Db,
 ) {
@@ -529,6 +545,22 @@ async function assignFromStock(
   }
   if (oficinaDest.tipo === 'STOCK') {
     throw new AppError(400, 'El equipo ya está en Stock');
+  }
+
+  // Reemplazo: el equipo que se va a reemplazar es de esa oficina y está en Mantenimiento
+  let reemplazaA: { id: number; serie: number } | null = null;
+  if (data.reemplazaEquipoId) {
+    const reemplazado = await db.equipo.findUnique({
+      where: { id: data.reemplazaEquipoId },
+      select: { id: true, serie: true, oficinaAsignadaId: true, oficina: { select: { tipo: true } } },
+    });
+    if (!reemplazado || reemplazado.oficinaAsignadaId !== oficinaDest.id) {
+      throw new AppError(400, 'El equipo a reemplazar no es de esa oficina');
+    }
+    if (reemplazado.oficina.tipo !== 'MANTENIMIENTO') {
+      throw new AppError(400, 'El equipo a reemplazar no está en Mantenimiento');
+    }
+    reemplazaA = { id: reemplazado.id, serie: reemplazado.serie };
   }
 
   return db.equipo.update({
@@ -549,6 +581,7 @@ async function assignFromStock(
           motivo: data.motivo,
           comentario: data.comentario,
           ticket: data.ticket || null,
+          ...(reemplazaA ? { metadata: { reemplazaA } } : {}),
         },
       },
     },
@@ -639,6 +672,7 @@ export async function exitEquipment(id: number, data: {
     }
 
     const esNuevo = await sigueSiendoNuevo(equipo, db);
+    const ticket = data.ticket || await ticketDeEntradaActual(equipo, db);
     const vaAStock = equipo.oficinaAsignada.tipo === 'STOCK';
 
     // Hacia Stock: un equipo NUEVO conserva su estado y queda listo; el resto
@@ -667,7 +701,7 @@ export async function exitEquipment(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket,
           },
         },
       },
@@ -704,6 +738,7 @@ export async function sendToService(id: number, data: {
 
     const servicio = await db.servicioExterno.findUnique({ where: { id: data.servicioId } });
     if (!servicio) throw new AppError(404, 'Servicio externo no encontrado');
+    const ticket = data.ticket || await ticketDeEntradaActual(equipo, db);
 
     await db.envioServicio.create({
       data: {
@@ -725,7 +760,7 @@ export async function sendToService(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket,
             metadata: { servicioId: data.servicioId, servicioNombre: servicio.nombre },
           },
         },
@@ -768,6 +803,7 @@ export async function returnFromService(id: number, data: {
     // Derivar estado de la oficina actual, no hardcodear ACTIVO
     const oficinaActual = await db.oficina.findUnique({ where: { id: equipo.oficinaId } });
     const estadoDerivado = oficinaActual ? estadoPorOficina(oficinaActual.tipo) : 'ACTIVO';
+    const ticket = data.ticket || await ticketDeEntradaActual(equipo, db);
 
     const updated = await db.equipo.update({
       where: { id },
@@ -779,7 +815,10 @@ export async function returnFromService(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket,
+            metadata: envioAbierto
+              ? { envioServicioId: envioAbierto.id, ...(data.diagnostico ? { diagnostico: data.diagnostico } : {}) }
+              : undefined,
           },
         },
       },
@@ -830,7 +869,7 @@ export async function sendToStock(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket: data.ticket || (equipo.oficina.tipo === 'MANTENIMIENTO' ? await ticketDeEntradaActual(equipo, db) : null),
             metadata: {
               paseAStock: true,
               estadoAnterior: equipo.estado,
@@ -889,7 +928,7 @@ export async function sendToDeposit(id: number, data: {
             usuarioId,
             motivo: data.motivo,
             comentario: data.comentario,
-            ticket: data.ticket || null,
+            ticket: data.ticket || (equipo.oficina.tipo === 'MANTENIMIENTO' ? await ticketDeEntradaActual(equipo, db) : null),
             metadata: {
               paseADeposito: true,
               estadoAnterior: equipo.estado,
@@ -1134,4 +1173,39 @@ export async function updateImageDescription(equipoId: number, imageId: number, 
   }
 
   return updated;
+}
+
+/**
+ * Equipos de una oficina que están en Mantenimiento, con el ticket de su
+ * ENTRADA. Al entregar un equipo desde Stock a esa oficina (reemplazo), la
+ * ficha los ofrece para usar el mismo ticket.
+ */
+export async function getMaintenanceTicketsForOffice(oficinaId: number) {
+  const equipos = await prisma.equipo.findMany({
+    where: { oficinaAsignadaId: oficinaId, oficina: { tipo: 'MANTENIMIENTO' } },
+    select: { id: true, serie: true, oficinaId: true, modelo: true, tipoEquipo: { select: { nombre: true } } },
+    orderBy: { serie: 'asc' },
+    take: 50,
+  });
+
+  const conTicket = await Promise.all(equipos.map(async (eq) => {
+    const entrada = await prisma.historial.findFirst({
+      where: { equipoId: eq.id, oficinaDestinoId: eq.oficinaId },
+      orderBy: { id: 'desc' },
+      select: { id: true, accion: true, ticket: true, ticketPendiente: true, motivo: true, fecha: true },
+    });
+    if (entrada?.accion !== 'ENVIO_SOPORTE') return null;
+    return {
+      equipoId: eq.id,
+      serie: eq.serie,
+      tipo: eq.tipoEquipo.nombre,
+      modelo: eq.modelo,
+      historialId: entrada.id,
+      ticket: entrada.ticket,
+      ticketPendiente: entrada.ticketPendiente,
+      motivo: entrada.motivo,
+      fecha: entrada.fecha,
+    };
+  }));
+  return conTicket.filter((x) => x !== null);
 }

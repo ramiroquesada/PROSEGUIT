@@ -27,8 +27,9 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.10.0)
+## Estado actual del proyecto (diciembre 2026 · v2.11.0)
 
+> v2.11.0 (creación de tickets en Redmine) está en `main`, **sin desplegar**: los pasos están en `DEPLOY_PENDIENTE.md`.
 > En producción: v2.10.0, **desplegada en la oficina el 18/12/2026** (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
 > v2.9.0 se desplegó el 15/12/2026 (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.1 se desplegó el 15/12/2026 (desde v2.8.0, commit `3488088`; backup previo en `backups/20261215T120019Z-3488088/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 8 secciones, 1485 equipos, 5027 historial, 49 préstamos).
@@ -36,6 +37,14 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 21) — v2.11.0
+
+- **Tickets en Redmine desde PROSEGUIT** — cambio de plan: no hay programa de Julián. Al confirmar una ENTRADA con "No hay ticket", el controller llama a `createTicketForLatestEntrada` (`modules/redmine/redmine.service.ts`), que crea el issue con la API REST de Redmine (`redmine.client.ts`, encabezado `X-Redmine-API-Key` del usuario de Redmine propio de PROSEGUIT) y guarda el número con `setTicket(..., 'redmine')` (`metadata.ticketPorRedmine`). La respuesta trae `redmineTicket` (número o null)
+- **Nunca bloquea la ENTRADA**: si Redmine falla queda `ticketPendiente`; `startRedmineRetryLoop` (en `index.ts`) reintenta los pendientes cada 10 min (lote de 20, más viejos primero, corta si Redmine no responde) y la ficha tiene el botón "Crear ticket ahora" (`POST /history/:id/redmine-ticket`). Sin duplicados: el asunto lleva `[PROSEGUIT E<historialId>]` y antes de crear se busca esa marca; dos pedidos simultáneos comparten el mismo intento
+- **Un ticket por paso por Mantenimiento**: `ticketDeEntradaActual` (equipment.service) busca el registro que trajo al equipo a su ubicación actual (`oficinaDestinoId = oficinaId`); si es la ENTRADA, SALIDA, envío/retorno de service, cambio de asignada y pase a Stock/Depósito heredan su ticket cuando no se escribe otro. En el controller, `conRedmine` verifica que un ticket escrito exista en Redmine (`assertTicketExists`, 400 si no), crea antes el pendiente de la ENTRADA (`ensureTicketForCurrentEntrada`) y, con `comentarRedmine: true`, comenta (`commentOnLatestMovement`; respuesta `redmineComentario: {ticket, ok}`). Sólo tickets numéricos (los "HD-..." viejos no son de Redmine)
+- **Reemplazo**: asignar desde Stock acepta `reemplazaEquipoId` (equipo de esa oficina en Mantenimiento) → `metadata.reemplazaA {id, serie}`; la ficha lo ofrece con `GET /equipment/maintenance-tickets?oficinaId=`
+- Redmine real: `http://10.20.10.191`, proyecto `soporte-informatico` (id 1), tipo 3 Soporte, estado 1 Nueva, prioridad 2 Normal, sin asignar, sin campos personalizados. Configuración en `REDMINE_*` y `APP_PUBLIC_URL` (`config/env.ts`); sin URL o clave queda apagado. **En desarrollo no poner la URL real**: crea tickets de verdad
 
 ### ✅ Completado (diciembre 18) — v2.10.0
 
@@ -101,10 +110,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | Módulo | Endpoints principales |
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
-| `equipment` | GET list/detail/stock, GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
+| `equipment` | GET list/detail/stock, GET maintenance-tickets (reemplazos), GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
 | `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move, GET offices/:id/merge-preview, POST offices/:id/merge (unificar) |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
-| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV) |
+| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV), GET redmine (activo?), POST :id/redmine-ticket |
 | `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
 | `licenses` | GET list/summary/detail, POST crear, PUT editar, DELETE (con estado derivado) |
 | `model-templates` | CRUD completo (admin only) |
@@ -177,8 +186,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 259 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 52 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 295 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 60 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -261,7 +270,7 @@ npm run migrate:v1 # Hace todo: extrae JSON + repara DB + aplica migraciones + i
 - **Contraseñas de usuario**: al crear o resetear usuario, el backend genera una contraseña temporal aleatoria (8 chars hex) y la retorna una única vez en la respuesta. El frontend la muestra con `useNotice` (campo `secret`, para copiarla). La ficha ya NO se usa como contraseña por defecto.
 - **Oficina actual vs asignada**: cada equipo tiene `oficinaId` (dónde está físicamente) y `oficinaAsignadaId` (a qué oficina pertenece). Mantenimiento es sólo ubicación temporal y nunca puede ser la asignada.
 - **SALIDA vs ENTRADA** (equipos):
-  - ENTRADA = `POST /equipment/:id/send-to-support` → mueve físicamente a Mantenimiento y registra `ENVIO_SOPORTE`. La oficina asignada no cambia. Exige `ticket` o `sinTicket: true`; sin ticket el registro queda `ticketPendiente` hasta que la integración devuelve el número.
+  - ENTRADA = `POST /equipment/:id/send-to-support` → mueve físicamente a Mantenimiento y registra `ENVIO_SOPORTE`. La oficina asignada no cambia. Exige `ticket` o `sinTicket: true`; sin ticket el registro queda `ticketPendiente` y PROSEGUIT crea el ticket en Redmine (en el momento o en un reintento).
   - SALIDA = `POST /equipment/:id/exit` → desde Mantenimiento vuelve a su oficina asignada: `ASIGNACION` si era NUEVO, si no `RETORNO_SOPORTE`. Si la asignada es Stock queda DISPONIBLE (a revisar).
   - `POST /equipment/:id/transfer` → en Mantenimiento cambia sólo la oficina asignada (`TRANSFERENCIA`); en Stock **asigna**: mueve físicamente a la oficina destino y registra `ASIGNACION`.
   - El backend decide la acción del historial; nunca hardcodearla en el frontend.
@@ -555,6 +564,8 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 
 `INTEGRATION_API_KEY` es opcional: vacía, la API de integración responde 503; para habilitarla, una clave aleatoria de 32+ caracteres (`openssl rand -hex 32`) que se le pasa al sistema de tickets. Ver `docs/INTEGRACION_TICKETS.md`.
 
+`REDMINE_URL` + `REDMINE_API_KEY` activan la creación de tickets en Redmine (API key del usuario de Redmine propio de PROSEGUIT); `APP_PUBLIC_URL` pone en el ticket el link a la ficha. Vacías = apagado.
+
 `CORS_ALLOWED_ORIGINS` es opcional y normalmente va vacía: nginx sirve la SPA y hace proxy de `/api` en el mismo origen, y el backend lo reconoce comparando `Origin` contra `Host`. Solo se completa si el frontend pasa a servirse desde otro dominio.
 
 ### Actualizar a una versión nueva
@@ -563,7 +574,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está pendiente el de v2.11.0 (Redmine). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -602,4 +613,4 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
 - [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/edificio/sección/oficina con contadores de equipos por nodo
 - [ ] **Reorganizar producción por edificio** — hoy todo está en `Mercedes › General › General` (y General en Agraciada y Cardona). Ramiro lo acomoda desde Ubicaciones: crear edificios y secciones, "Mover oficina" en cada una y borrar los General que queden vacíos. Alternativa masiva: script `reorganizar-ubicaciones` (planilla)
-- [ ] **Integración con Redmine** — Julián arma un programa aparte que conecta Redmine (tickets) con PROSEGUIT. Del lado de PROSEGUIT está en producción desde el 18/12/2026 (v2.10.0: ENTRADA con ticket + `/api/v1/integration` con clave configurada, ver `docs/INTEGRACION_TICKETS.md`). Falta: que el programa de Julián cree en Redmine los tickets de las entradas pendientes
+- [ ] **Integración con Redmine** — PROSEGUIT crea los tickets directamente (v2.11.0, sin desplegar; el programa de Julián se descartó el 21/12/2026). Falta: crear en Redmine el usuario PROSEGUIT (rol Técnico en Soporte Informático), configurar su API key en el servidor y desplegar (`DEPLOY_PENDIENTE.md`)

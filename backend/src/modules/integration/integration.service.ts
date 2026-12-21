@@ -35,7 +35,7 @@ function estadoActual(estado: string, tipoOficina: string) {
   return ['NUEVO', 'PRESTADO', 'EN_SERVICIO_EXTERNO'].includes(estado) ? estado : estadoPorOficina(tipoOficina);
 }
 
-const PENDIENTE_INCLUDE = {
+export const PENDIENTE_INCLUDE = {
   usuario: { select: { nombre: true, ficha: true } },
   oficinaOrigen: { include: RUTA_OFICINA },
   equipo: {
@@ -46,7 +46,7 @@ const PENDIENTE_INCLUDE = {
   },
 } satisfies Prisma.HistorialInclude;
 
-type HistorialPendiente = Prisma.HistorialGetPayload<{ include: typeof PENDIENTE_INCLUDE }>;
+export type HistorialPendiente = Prisma.HistorialGetPayload<{ include: typeof PENDIENTE_INCLUDE }>;
 
 export function pendienteDto(h: HistorialPendiente) {
   return {
@@ -87,7 +87,7 @@ export async function listPendingTickets() {
  * de pendientes. Repetir el mismo pedido no falla (devuelve lo mismo); un
  * número distinto sobre un registro que ya tiene ticket da 409.
  */
-export async function setTicket(historialId: number, ticket: string) {
+export async function setTicket(historialId: number, ticket: string, origen: 'integracion' | 'redmine' = 'integracion'): Promise<{ historialId: number; ticket: string; ticketPendiente: false }> {
   const actual = await prisma.historial.findUnique({ where: { id: historialId } });
   if (!actual) throw new AppError(404, 'Registro de historial no encontrado');
 
@@ -111,11 +111,14 @@ export async function setTicket(historialId: number, ticket: string) {
     data: {
       ticket,
       ticketPendiente: false,
-      metadata: { ...metadata, ticketPorIntegracion: { fecha: new Date().toISOString() } },
+      metadata: {
+        ...metadata,
+        [origen === 'redmine' ? 'ticketPorRedmine' : 'ticketPorIntegracion']: { fecha: new Date().toISOString() },
+      },
     },
   });
 
-  if (count === 0) return setTicket(historialId, ticket);
+  if (count === 0) return setTicket(historialId, ticket, origen);
   return { historialId, ticket, ticketPendiente: false };
 }
 

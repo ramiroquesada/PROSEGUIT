@@ -2,10 +2,11 @@ import { useState, useRef, useEffect } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { Link, useParams, useNavigate } from 'react-router';
-import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useSendToDeposit, useStockReservation } from '../hooks/useEquipment';
+import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useSendToDeposit, useStockReservation, useMaintenanceTickets } from '../hooks/useEquipment';
+import type { AccionRedmine } from '../hooks/useEquipment';
 import type { Condicion } from '../lib/equipment-status';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, daysSince, getWarrantyStatus, getWarrantyDaysLeft } from '../lib/equipment-status';
-import { useEquipmentHistory } from '../hooks/useHistory';
+import { useEquipmentHistory, useRedmineStatus, useCreateRedmineTicket } from '../hooks/useHistory';
 import { useLocationTree } from '../hooks/useLocations';
 import { useServiceProviders, useLoans, isLoanOverdue } from '../hooks/useLoans';
 import { useEquipmentLicenses, useCreateLicense, useDeleteLicense } from '../hooks/useLicenses';
@@ -40,12 +41,21 @@ interface ActionState {
   condicion: string;
   // ENTRADA: ¿hay un ticket relacionado? ('' = sin responder)
   tieneTicket: '' | 'si' | 'no';
+  // Redmine: dejar un comentario en el ticket (el de la ENTRADA, si se hereda)
+  comentarRedmine: boolean;
+  // Asignar desde Stock: equipo de la oficina destino al que reemplaza ('' = ninguno)
+  reemplazaA: string;
 }
 
 const INITIAL_ACTION: ActionState = {
   type: 'transfer', motivo: '', comentario: '', ticket: '', diagnostico: '',
   ciudadId: '', edificioId: '', seccionId: '', oficinaId: '', servicioId: '', condicion: '', tieneTicket: '',
+  comentarRedmine: true, reemplazaA: '',
 };
+
+/** Acciones que, con el equipo en Mantenimiento, heredan el ticket de la ENTRADA */
+const HEREDAN_TICKET: ActionType[] = ['salida', 'transfer', 'service', 'returnService', 'stock', 'deposito'];
+const esTicketRedmine = (t: string | null | undefined): t is string => !!t && /^\d{1,9}$/.test(t);
 
 // ── Acciones disponibles por estado ───────────────────────────────────────
 const ACCIONES_POR_ESTADO: Record<string, { type: ActionType; label: string; desc: string; variant: string }[]> = {
@@ -261,6 +271,8 @@ export default function EquipmentDetailPage() {
 
   const transferMutation = useTransferEquipment();
   const supportMutation = useSendToSupport();
+  const { data: redmine } = useRedmineStatus();
+  const redmineTicketMutation = useCreateRedmineTicket();
   const exitMutation = useExitEquipment();
   const serviceMutation = useSendToService();
   const returnServiceMutation = useReturnFromService();
@@ -419,13 +431,19 @@ export default function EquipmentDetailPage() {
       motivo: action.motivo,
       comentario: action.comentario || undefined,
       ticket: action.ticket.trim() || undefined,
+      comentarRedmine: comentario.visible && action.comentarRedmine,
     };
+    let res: AccionRedmine | undefined;
 
     try {
       switch (action.type) {
         case 'asignar':
           if (!action.oficinaId) { setActionError('Seleccioná la oficina de destino'); return; }
-          await transferMutation.mutateAsync({ ...base, oficinaDestinoId: Number(action.oficinaId) });
+          res = await transferMutation.mutateAsync({
+            ...base,
+            oficinaDestinoId: Number(action.oficinaId),
+            ...(action.reemplazaA ? { reemplazaEquipoId: Number(action.reemplazaA) } : {}),
+          });
           break;
         case 'reservar':
           if (!action.oficinaId) { setActionError('Seleccioná la oficina'); return; }
@@ -449,46 +467,58 @@ export default function EquipmentDetailPage() {
           break;
         }
         case 'stock':
-          await sendToStockMutation.mutateAsync({
+          res = await sendToStockMutation.mutateAsync({
             ...base,
             ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
           });
           break;
         case 'deposito':
-          await sendToDepositMutation.mutateAsync({
+          res = await sendToDepositMutation.mutateAsync({
             ...base,
             ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
           });
           toast.success('Equipo enviado al Depósito');
           break;
         case 'salida':
-          await exitMutation.mutateAsync(base);
+          res = await exitMutation.mutateAsync(base);
           break;
         case 'transfer':
           if (!action.oficinaId) { setActionError('Seleccioná la oficina de destino'); return; }
           if (Number(action.oficinaId) === equipo.oficinaAsignada.id) { setActionError('El equipo ya tiene esa oficina asignada'); return; }
-          await transferMutation.mutateAsync({ ...base, oficinaDestinoId: Number(action.oficinaId) });
+          res = await transferMutation.mutateAsync({ ...base, oficinaDestinoId: Number(action.oficinaId) });
           break;
         case 'entrada':
           if (!maintenanceOffice) { setActionError('No se encontró la oficina de Mantenimiento en el sistema'); return; }
           if (!action.tieneTicket) { setActionError('Indicá si hay un ticket relacionado'); return; }
           if (action.tieneTicket === 'si' && !base.ticket) { setActionError('Ingresá el número de ticket'); return; }
-          await supportMutation.mutateAsync(
-            action.tieneTicket === 'si'
-              ? base
-              : { ...base, ticket: undefined, sinTicket: true },
-          );
+          {
+            const entrada = await supportMutation.mutateAsync(
+              action.tieneTicket === 'si'
+                ? base
+                : { ...base, ticket: undefined, sinTicket: true, comentarRedmine: false },
+            );
+            res = entrada;
+            if (action.tieneTicket === 'no' && redmine?.enabled) {
+              if (entrada.redmineTicket) toast.success(`Se creó el ticket ${entrada.redmineTicket} en Redmine`);
+              else toast.info('No se pudo crear el ticket en Redmine: quedó pendiente y se reintenta solo');
+            }
+          }
           break;
         case 'service':
           if (!action.servicioId) { setActionError('Seleccioná el servicio externo'); return; }
-          await serviceMutation.mutateAsync({ ...base, servicioId: Number(action.servicioId) });
+          res = await serviceMutation.mutateAsync({ ...base, servicioId: Number(action.servicioId) });
           break;
         case 'returnService':
-          await returnServiceMutation.mutateAsync({
+          res = await returnServiceMutation.mutateAsync({
             ...base,
             diagnostico: action.diagnostico || undefined,
           });
           break;
+      }
+      if (res?.redmineComentario) {
+        const { ticket, ok } = res.redmineComentario;
+        if (ok) toast.success(`Se agregó un comentario en el ticket ${ticket} de Redmine`);
+        else toast.error(`No se pudo comentar en el ticket ${ticket} de Redmine`);
       }
       closeAction();
     } catch (err: any) {
@@ -506,6 +536,45 @@ export default function EquipmentDetailPage() {
       ? accionesStock(equipo.stockEtapa, Boolean(equipo.reservadoPara))
       : (ACCIONES_POR_ESTADO[estadoReal] ?? []);
   const diasEnStock = enStock ? daysSince(equipo?.stockDesde ?? null) : null;
+
+  // ── Tickets de Redmine ──────────────────────────────────────────────────
+  // ENTRADA que trajo al equipo a Mantenimiento: la SALIDA, el service y los
+  // pases a stock o depósito heredan su ticket (el backend hace lo mismo).
+  const enMantenimiento = equipo?.oficina.tipo === 'MANTENIMIENTO';
+  const llegada = enMantenimiento && historial
+    ? [...historial].sort((a, b) => b.id - a.id).find((h) => h.oficinaDestino?.id === equipo.oficina.id)
+    : undefined;
+  const entradaActual = llegada?.accion === 'ENVIO_SOPORTE'
+    ? { ticket: llegada.ticket ?? null, pendiente: !!llegada.ticketPendiente }
+    : null;
+  const heredaTicket = !!action && enMantenimiento && HEREDAN_TICKET.includes(action.type) && !!entradaActual;
+  const ticketEscrito = action?.ticket.trim() ?? '';
+  const comentario = (() => {
+    if (!action || !redmine?.enabled || action.type === 'reservar') return { visible: false, label: '' };
+    if (action.type === 'entrada') {
+      return action.tieneTicket === 'si' && esTicketRedmine(ticketEscrito)
+        ? { visible: true, label: `Agregar un comentario en el ticket ${ticketEscrito} de Redmine` }
+        : { visible: false, label: '' };
+    }
+    if (ticketEscrito) {
+      return esTicketRedmine(ticketEscrito)
+        ? { visible: true, label: `Agregar un comentario en el ticket ${ticketEscrito} de Redmine` }
+        : { visible: false, label: '' };
+    }
+    if (heredaTicket && entradaActual) {
+      if (esTicketRedmine(entradaActual.ticket)) {
+        return { visible: true, label: `Agregar un comentario en el ticket ${entradaActual.ticket} de Redmine (el de la ENTRADA)` };
+      }
+      if (entradaActual.pendiente) {
+        return { visible: true, label: 'Crear ahora el ticket pendiente de la ENTRADA en Redmine y agregarle un comentario' };
+      }
+    }
+    return { visible: false, label: '' };
+  })();
+  // Asignar desde Stock: equipos de la oficina destino que están en Mantenimiento (reemplazo)
+  const { data: reemplazables } = useMaintenanceTickets(
+    action?.type === 'asignar' && action.oficinaId ? Number(action.oficinaId) : null,
+  );
 
   // Datos para el bento row
   const lastAction = historial && historial.length > 0
@@ -939,7 +1008,30 @@ export default function EquipmentDetailPage() {
                         <span className={styles.timelineTicket}><Ticket size={11} /> Ticket {entry.ticket}</span>
                       )}
                       {!entry.ticket && entry.ticketPendiente && (
-                        <span className={styles.timelineTicket} data-pending title="Se registró sin ticket: lo crea el sistema de tickets"><Ticket size={11} /> Ticket pendiente</span>
+                        <span className={styles.timelineTicketRow}>
+                          <span className={styles.timelineTicket} data-pending title="Se registró sin ticket: PROSEGUIT lo crea en Redmine"><Ticket size={11} /> Ticket pendiente</span>
+                          {redmine?.enabled && (
+                            <button
+                              type="button"
+                              className={styles.timelineTicketBtn}
+                              disabled={redmineTicketMutation.isPending}
+                              onClick={() => redmineTicketMutation.mutate(
+                                { historialId: entry.id, equipoId },
+                                {
+                                  onSuccess: ({ ticket }) => toast.success(`Se creó el ticket ${ticket} en Redmine`),
+                                  onError: (err) => toast.error(errorMessage(err, 'No se pudo crear el ticket en Redmine')),
+                                },
+                              )}
+                            >
+                              {redmineTicketMutation.isPending && redmineTicketMutation.variables?.historialId === entry.id ? 'Creando…' : 'Crear ticket ahora'}
+                            </button>
+                          )}
+                        </span>
+                      )}
+                      {entry.metadata?.reemplazaA && (
+                        <p className={styles.timelineComentario}>
+                          Reemplazo del equipo <Link to={`/equipos/${entry.metadata.reemplazaA.id}`}>serie {entry.metadata.reemplazaA.serie}</Link>
+                        </p>
                       )}
                       {entry.metadata?.cambios && <EditChanges cambios={entry.metadata.cambios} />}
                       {(entry.oficinaOrigen || entry.oficinaDestino) && (
@@ -998,9 +1090,43 @@ export default function EquipmentDetailPage() {
                   required
                   excludeOfficeTypes={['MANTENIMIENTO', 'STOCK']}
                   value={{ ciudadId: action.ciudadId, edificioId: action.edificioId, seccionId: action.seccionId, oficinaId: action.oficinaId }}
-                  onChange={(v) => setAction((p) => p ? { ...p, ...v } : p)}
+                  onChange={(v) => setAction((p) => p ? { ...p, ...v, reemplazaA: '', ticket: p.reemplazaA ? '' : p.ticket } : p)}
                   onError={(msg) => setActionError(msg)}
                 />
+              )}
+
+              {/* Reemplazo: la oficina destino tiene equipos en Mantenimiento; se entrega con el mismo ticket */}
+              {action.type === 'asignar' && reemplazables && reemplazables.length > 0 && (
+                <fieldset className={styles.ticketQuestion}>
+                  <legend className={styles.label}>¿Reemplaza a un equipo de esta oficina que está en Mantenimiento?</legend>
+                  <div className={styles.replacementList}>
+                    {reemplazables.map((r) => (
+                      <label key={r.equipoId} className={styles.ticketChoice} data-selected={action.reemplazaA === String(r.equipoId) || undefined}>
+                        <input
+                          type="radio"
+                          name="reemplazaA"
+                          checked={action.reemplazaA === String(r.equipoId)}
+                          onChange={() => setAction((p) => p ? { ...p, reemplazaA: String(r.equipoId), ticket: r.ticket ?? '' } : p)}
+                        />
+                        <span>
+                          {r.tipo} serie {r.serie} — {r.motivo}
+                          <span className={styles.replacementTicket}>
+                            {r.ticket ? `Ticket ${r.ticket}` : r.ticketPendiente ? 'Ticket pendiente' : 'Sin ticket'}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                    <label className={styles.ticketChoice} data-selected={!action.reemplazaA || undefined}>
+                      <input
+                        type="radio"
+                        name="reemplazaA"
+                        checked={!action.reemplazaA}
+                        onChange={() => setAction((p) => p ? { ...p, reemplazaA: '', ticket: '' } : p)}
+                      />
+                      No es un reemplazo
+                    </label>
+                  </div>
+                </fieldset>
               )}
 
               {action.type === 'reservar' && (
@@ -1118,7 +1244,7 @@ export default function EquipmentDetailPage() {
                       value={action.ticket}
                       onChange={handleActionChange}
                       className={styles.input}
-                      placeholder="Opcional"
+                      placeholder={heredaTicket && entradaActual?.ticket ? `Vacío = ${entradaActual.ticket}` : 'Opcional'}
                       maxLength={50}
                     />
                   </div>
@@ -1154,10 +1280,21 @@ export default function EquipmentDetailPage() {
                   )}
                   {action.tieneTicket === 'no' && (
                     <p className={styles.ticketHint}>
-                      <Ticket size={13} /> Queda pendiente y el ticket se crea automáticamente en el sistema de tickets.
+                      <Ticket size={13} /> {redmine?.enabled ? 'PROSEGUIT crea el ticket en Redmine al confirmar.' : 'Queda como ticket pendiente.'}
                     </p>
                   )}
                 </fieldset>
+              )}
+
+              {comentario.visible && (
+                <label className={styles.redmineCheck}>
+                  <input
+                    type="checkbox"
+                    checked={action.comentarRedmine}
+                    onChange={(e) => setAction((p) => p ? { ...p, comentarRedmine: e.target.checked } : p)}
+                  />
+                  <Ticket size={13} /> {comentario.label}
+                </label>
               )}
 
               <div className={styles.modalActions}>

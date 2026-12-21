@@ -42,6 +42,14 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       # Clave del sistema de tickets (Redmine). Vacia = API de integracion apagada.
       INTEGRATION_API_KEY: ${INTEGRATION_API_KEY:-}
+      # Redmine: creacion de tickets de las ENTRADAS sin ticket. Sin URL o clave = apagado.
+      REDMINE_URL: ${REDMINE_URL:-}
+      REDMINE_API_KEY: ${REDMINE_API_KEY:-}
+      REDMINE_PROJECT: ${REDMINE_PROJECT:-soporte-informatico}
+      REDMINE_TRACKER_ID: ${REDMINE_TRACKER_ID:-3}
+      REDMINE_STATUS_ID: ${REDMINE_STATUS_ID:-1}
+      REDMINE_PRIORITY_ID: ${REDMINE_PRIORITY_ID:-2}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
     volumes:
       - uploads_data:/app/backend/uploads
     # Docker marca el contenedor "unhealthy" si la API no responde o no llega a la base

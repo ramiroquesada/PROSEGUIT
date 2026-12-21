@@ -53,4 +53,20 @@ describe('parseEnv', () => {
       JWT_REFRESH_SECRET: repeatedSecret,
     })).toThrow('debe ser diferente');
   });
+
+  it('deja Redmine apagado sin URL ni clave, con los valores por defecto de Soporte', () => {
+    const parsed = parseEnv(validDevelopmentEnv);
+    expect(parsed.redmine).toMatchObject({ enabled: false, project: 'soporte-informatico', trackerId: 3, statusId: 1, priorityId: 2 });
+  });
+
+  it('activa Redmine con URL y clave, sin la barra final', () => {
+    const parsed = parseEnv({ ...validDevelopmentEnv, REDMINE_URL: 'http://10.20.10.191/', REDMINE_API_KEY: 'abc' });
+    expect(parsed.redmine.enabled).toBe(true);
+    expect(parsed.redmine.url).toBe('http://10.20.10.191');
+  });
+
+  it('rechaza una URL de Redmine sin clave o mal escrita', () => {
+    expect(() => parseEnv({ ...validDevelopmentEnv, REDMINE_URL: 'http://10.20.10.191' })).toThrow('REDMINE_API_KEY');
+    expect(() => parseEnv({ ...validDevelopmentEnv, REDMINE_URL: '10.20.10.191', REDMINE_API_KEY: 'abc' })).toThrow('REDMINE_URL');
+  });
 });

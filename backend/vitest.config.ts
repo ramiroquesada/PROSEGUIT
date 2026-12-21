@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Nunca contra un Redmine de verdad, aunque el .env local lo tenga configurado
+    env: { REDMINE_URL: '', REDMINE_API_KEY: '' },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'html'],
