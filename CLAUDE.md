@@ -27,18 +27,17 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.9.0 en producción, v2.10.0 preparada)
+## Estado actual del proyecto (diciembre 2026 · v2.10.0)
 
-> Preparada y **sin desplegar**: v2.10.0 (ENTRADA con ticket + API de integración para Redmine). Pasos propios en `DEPLOY_PENDIENTE.md`.
-
-> En producción: v2.9.0, **desplegada en la oficina el 15/12/2026** (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
+> En producción: v2.10.0, **desplegada en la oficina el 18/12/2026** (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
+> v2.9.0 se desplegó el 15/12/2026 (desde v2.8.1, commit `a956ed5`; backup previo en `backups/20261215T142128Z-a956ed5/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 78 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.1 se desplegó el 15/12/2026 (desde v2.8.0, commit `3488088`; backup previo en `backups/20261215T120019Z-3488088/` del servidor). Sin migraciones; conteos iguales antes y después (110 oficinas, 8 secciones, 1485 equipos, 5027 historial, 49 préstamos).
 > v2.8.0 se desplegó el 15/12/2026 (desde v2.7.0, commit `362a6ff`; backup previo en `backups/20261215T113636Z-362a6ff/` del servidor). La migración creó un edificio "General" por ciudad (Agraciada, Cardona, Mercedes) con las 7 secciones; conteos de oficinas (110), equipos (1485), historial (5027) y préstamos (49) idénticos antes y después.
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
-### ✅ Completado (diciembre 18) — v2.10.0, sin desplegar
+### ✅ Completado (diciembre 18) — v2.10.0
 
 - **ENTRADA con ticket** — el diálogo de ENTRADA pregunta "¿Hay un ticket relacionado?" (respuesta obligatoria). "Sí" guarda el número en `historial.ticket`; "No hay ticket" manda `sinTicket: true` y deja `historial.ticketPendiente = true` (badge "Ticket pendiente" en el timeline). El backend valida con `entradaSchema` (shared): ticket **o** `sinTicket`, no ambos ni ninguno → 400
 - **API de integración** (`modules/integration/`, `/api/v1/integration`) para el programa de Julián que conecta Redmine. Autenticación con `X-Api-Key` = `INTEGRATION_API_KEY` (`middleware/integration-key.ts`; sin clave → 503, clave mala → 401), no con usuarios ni JWT. `GET pending-tickets`, `PUT history/:id/ticket {ticket}` (idempotente; 409 si ya tiene otro número), `GET equipment/:serie`, `GET tickets/:ticket` (exacto). Guía para Julián: `docs/INTEGRACION_TICKETS.md`
@@ -564,7 +563,7 @@ Las migraciones de DB se aplican automáticamente al iniciar el backend (`prisma
 ./scripts/deploy.sh   # exige árbol limpio, hace pull --ff-only, backup (pg_dump + uploads), rebuild y health check
 ```
 
-Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy está el de v2.10.0 (habilitar `INTEGRATION_API_KEY`). El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
+Si una versión necesita pasos propios (scripts de datos, verificaciones), se dejan en `DEPLOY_PENDIENTE.md` en la raíz, que `AGENTS.md` le indica leer al agente del servidor; se borra una vez desplegada. Hoy no hay ninguno pendiente. El procedimiento general y el rollback, en `docs/VERSIONADO_Y_DEPLOY.md`.
 
 ### Ver logs
 
@@ -603,4 +602,4 @@ docker compose -f docker-compose.prod.yml logs -f frontend   # logs de nginx
 - [ ] **CSV/Excel** — export hecho en v2.5.0 (equipos, stock, historial, préstamos, insumos). Falta: carga masiva de usuarios o licencias desde planilla
 - [ ] **Mapa lógico de ubicaciones** — visualización de árbol ciudad/edificio/sección/oficina con contadores de equipos por nodo
 - [ ] **Reorganizar producción por edificio** — hoy todo está en `Mercedes › General › General` (y General en Agraciada y Cardona). Ramiro lo acomoda desde Ubicaciones: crear edificios y secciones, "Mover oficina" en cada una y borrar los General que queden vacíos. Alternativa masiva: script `reorganizar-ubicaciones` (planilla)
-- [ ] **Integración con Redmine** — Julián arma un programa aparte que conecta Redmine (tickets) con PROSEGUIT. Del lado de PROSEGUIT está listo en v2.10.0 (ENTRADA con ticket + `/api/v1/integration`, ver `docs/INTEGRACION_TICKETS.md`). Falta: desplegar, generar `INTEGRATION_API_KEY` y pasársela, y que su programa cree los tickets de las entradas pendientes
+- [ ] **Integración con Redmine** — Julián arma un programa aparte que conecta Redmine (tickets) con PROSEGUIT. Del lado de PROSEGUIT está en producción desde el 18/12/2026 (v2.10.0: ENTRADA con ticket + `/api/v1/integration` con clave configurada, ver `docs/INTEGRACION_TICKETS.md`). Falta: que el programa de Julián cree en Redmine los tickets de las entradas pendientes
