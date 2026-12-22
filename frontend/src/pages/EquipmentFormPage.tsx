@@ -4,6 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEquipmentDetail, useEquipmentTypes, useNextSerie, useTemplates } from '../hooks/useEquipment';
 import { api } from '../lib/api-client';
 import { CONDICION_OPTIONS } from '../lib/equipment-status';
+import { useRedmineStatus } from '../hooks/useHistory';
+import { useToast } from '../lib/feedback';
+import LocationCascadeSelect, { type CascadeValue } from '../components/LocationCascadeSelect';
 import styles from './EquipmentFormPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -42,6 +45,20 @@ export default function EquipmentFormPage() {
   const { data: templates } = useTemplates(form.tipoEquipoId ? Number(form.tipoEquipoId) : undefined);
 
   const [error, setError] = useState('');
+
+  // Alta: equipo nuevo (va a Stock) o equipo en uso que vino a reparar sin código
+  const [llegada, setLlegada] = useState<'nuevo' | 'reparar'>('nuevo');
+  const [rep, setRep] = useState({
+    ubicacion: { ciudadId: '', edificioId: '', seccionId: '', oficinaId: '' } as CascadeValue,
+    motivo: '',
+    comentario: '',
+    tieneTicket: '' as '' | 'si' | 'no',
+    ticket: '',
+    comentarRedmine: true,
+  });
+  const { data: redmine } = useRedmineStatus();
+  const toast = useToast();
+  const ticketRedmine = rep.tieneTicket === 'si' && /^\d{1,9}$/.test(rep.ticket.trim());
 
   // Prellenar al editar
   useEffect(() => {
@@ -100,6 +117,18 @@ export default function EquipmentFormPage() {
     onSuccess: (result: any) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
+      if (!isEditing && llegada === 'reparar' && redmine?.enabled) {
+        if (rep.tieneTicket === 'no') {
+          if (result.redmineTicket) toast.success(`Se creó el ticket ${result.redmineTicket} en Redmine`);
+          else toast.info('No se pudo crear el ticket en Redmine: quedó pendiente y se reintenta solo');
+        } else if (result.redmineComentario) {
+          const { ticket, ok, ticketCerrado } = result.redmineComentario;
+          if (ticketCerrado === 'reabierto') toast.success(`El ticket ${ticket} estaba cerrado: se reabrió en Redmine con el comentario`);
+          else if (ok) toast.success(`Se agregó un comentario en el ticket ${ticket} de Redmine`);
+          else toast.error(`No se pudo comentar en el ticket ${ticket} de Redmine`);
+        }
+      }
       navigate(`/equipos/${isEditing ? equipoId : result.id}`);
     },
     onError: (err: any) => {
@@ -128,6 +157,12 @@ export default function EquipmentFormPage() {
       setError('Ingresá un motivo para el cambio');
       return;
     }
+    if (!isEditing && llegada === 'reparar') {
+      if (!rep.ubicacion.oficinaId) { setError('Elegí la oficina a la que pertenece el equipo'); return; }
+      if (!rep.motivo.trim()) { setError('Ingresá el motivo de la ENTRADA (qué falla tiene)'); return; }
+      if (!rep.tieneTicket) { setError('Indicá si hay un ticket relacionado'); return; }
+      if (rep.tieneTicket === 'si' && !rep.ticket.trim()) { setError('Ingresá el número de ticket'); return; }
+    }
 
     // Al editar, un campo vacío se manda como null para que se borre en la base.
     // Al crear, vacío = no mandarlo.
@@ -153,6 +188,16 @@ export default function EquipmentFormPage() {
 
     if (!isEditing) {
       payload.serie = Number(form.serie);
+      if (llegada === 'reparar') {
+        payload.reparacion = {
+          oficinaId: Number(rep.ubicacion.oficinaId),
+          motivo: rep.motivo.trim(),
+          comentario: rep.comentario.trim() || undefined,
+          ...(rep.tieneTicket === 'si'
+            ? { ticket: rep.ticket.trim(), comentarRedmine: redmine?.enabled && ticketRedmine ? rep.comentarRedmine : undefined }
+            : { sinTicket: true }),
+        };
+      }
     }
 
     if (isEditing) {
@@ -280,10 +325,101 @@ export default function EquipmentFormPage() {
         </div>
 
         {!isEditing && (
-          <p className={styles.hint}>
-            El equipo se creará en <strong>Stock</strong> como <strong>Nuevo</strong> y quedará disponible.
-            Cuando se decida su destino, se asigna desde la ficha.
-          </p>
+          <div className={styles.section}>
+            <h3 className={styles.sectionTitle}>¿Cómo llega el equipo?</h3>
+            <div className={styles.choices}>
+              <label className={styles.choice} data-selected={llegada === 'nuevo' || undefined}>
+                <input type="radio" name="llegada" checked={llegada === 'nuevo'} onChange={() => { setLlegada('nuevo'); setError(''); }} />
+                Equipo nuevo
+              </label>
+              <label className={styles.choice} data-selected={llegada === 'reparar' || undefined}>
+                <input type="radio" name="llegada" checked={llegada === 'reparar'} onChange={() => { setLlegada('reparar'); setError(''); }} />
+                Vino a reparar (ya está en uso)
+              </label>
+            </div>
+
+            {llegada === 'nuevo' ? (
+              <p className={styles.hint}>
+                El equipo se creará en <strong>Stock</strong> como <strong>Nuevo</strong> y quedará disponible.
+                Cuando se decida su destino, se asigna desde la ficha.
+              </p>
+            ) : (
+              <>
+                <p className={styles.hint}>
+                  El equipo queda asignado a su oficina y en <strong>Mantenimiento</strong>, con su ENTRADA.
+                  Cuando esté pronto, se le da <strong>SALIDA</strong> desde la ficha y vuelve a la oficina.
+                </p>
+                <div className={styles.field}>
+                  <label className={styles.label}>Oficina a la que pertenece *</label>
+                  <LocationCascadeSelect
+                    required
+                    excludeOfficeTypes={['MANTENIMIENTO', 'STOCK', 'DEPOSITO']}
+                    value={rep.ubicacion}
+                    onChange={(v) => { setRep((p) => ({ ...p, ubicacion: v })); setError(''); }}
+                    onError={(msg) => setError(msg)}
+                  />
+                </div>
+                <div className={styles.grid2}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Motivo de la ENTRADA *</label>
+                    <input
+                      className={styles.input}
+                      value={rep.motivo}
+                      onChange={(e) => { setRep((p) => ({ ...p, motivo: e.target.value })); setError(''); }}
+                      placeholder="Ej: no enciende"
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Comentario</label>
+                    <input
+                      className={styles.input}
+                      value={rep.comentario}
+                      onChange={(e) => setRep((p) => ({ ...p, comentario: e.target.value }))}
+                      placeholder="Opcional"
+                    />
+                  </div>
+                </div>
+                <fieldset className={styles.ticketQuestion}>
+                  <legend className={styles.label}>¿Hay un ticket relacionado? *</legend>
+                  <div className={styles.choices}>
+                    <label className={styles.choice} data-selected={rep.tieneTicket === 'si' || undefined}>
+                      <input type="radio" name="tieneTicket" checked={rep.tieneTicket === 'si'} onChange={() => { setRep((p) => ({ ...p, tieneTicket: 'si' })); setError(''); }} />
+                      Sí, tiene ticket
+                    </label>
+                    <label className={styles.choice} data-selected={rep.tieneTicket === 'no' || undefined}>
+                      <input type="radio" name="tieneTicket" checked={rep.tieneTicket === 'no'} onChange={() => { setRep((p) => ({ ...p, tieneTicket: 'no', ticket: '' })); setError(''); }} />
+                      No hay ticket
+                    </label>
+                  </div>
+                  {rep.tieneTicket === 'si' && (
+                    <input
+                      className={styles.input}
+                      value={rep.ticket}
+                      onChange={(e) => { setRep((p) => ({ ...p, ticket: e.target.value })); setError(''); }}
+                      placeholder="Nº de ticket"
+                      aria-label="Nº de ticket"
+                      maxLength={50}
+                    />
+                  )}
+                  {rep.tieneTicket === 'si' && redmine?.enabled && ticketRedmine && (
+                    <label className={styles.check}>
+                      <input
+                        type="checkbox"
+                        checked={rep.comentarRedmine}
+                        onChange={(e) => setRep((p) => ({ ...p, comentarRedmine: e.target.checked }))}
+                      />
+                      Agregar un comentario en el ticket {rep.ticket.trim()} de Redmine
+                    </label>
+                  )}
+                  {rep.tieneTicket === 'no' && (
+                    <p className={styles.hint}>
+                      {redmine?.enabled ? 'PROSEGUIT crea el ticket en Redmine al crear el equipo.' : 'Queda como ticket pendiente.'}
+                    </p>
+                  )}
+                </fieldset>
+              </>
+            )}
+          </div>
         )}
 
         {/* ── Datos adicionales ── */}

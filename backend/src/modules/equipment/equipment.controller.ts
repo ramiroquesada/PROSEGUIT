@@ -88,8 +88,25 @@ export async function getByIdHandler(req: Request, res: Response) {
 }
 
 export async function createHandler(req: Request, res: Response) {
+  const reparacion = req.body.reparacion as
+    | { ticket?: string; sinTicket?: boolean; comentarRedmine?: boolean }
+    | undefined;
+  if (reparacion && isRedmineEnabled()) await assertTicketExists(reparacion.ticket);
+
   const equipo = await equipmentService.createEquipment(req.body, req.user!.userId);
-  res.status(201).json(equipo);
+  if (!reparacion) {
+    res.status(201).json(equipo);
+    return;
+  }
+
+  // Vino a reparar: su ENTRADA se trata como cualquier otra (ticket en Redmine)
+  const redmineTicket = reparacion.sinTicket === true && isRedmineEnabled()
+    ? await createTicketForLatestEntrada(equipo.id)
+    : null;
+  const redmineComentario = reparacion.ticket && reparacion.comentarRedmine === true && isRedmineEnabled()
+    ? await commentOnLatestMovement(equipo.id, 'entrada')
+    : null;
+  res.status(201).json({ ...equipo, redmineTicket, redmineComentario });
 }
 
 export async function updateHandler(req: Request, res: Response) {

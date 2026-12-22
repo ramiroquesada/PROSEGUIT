@@ -57,6 +57,29 @@ export const entradaSchema = sendToSupportSchema
     path: ['ticket'],
   });
 
+/**
+ * Alta de un equipo que vino a reparar (ya en uso en una oficina, sin código):
+ * se crea en Mantenimiento con su ENTRADA. Misma pregunta del ticket que la ENTRADA.
+ */
+export const reparacionAltaSchema = z.object({
+  oficinaId: z.number().int().positive('Elegí la oficina a la que pertenece el equipo'),
+  motivo: z.string().trim().min(1, 'El motivo es obligatorio'),
+  comentario: z.string().optional(),
+  ticket: ticketSchema,
+  sinTicket: z.boolean().optional(),
+  comentarRedmine: z.boolean().optional(),
+}).refine((data) => Boolean(data.ticket) !== Boolean(data.sinTicket), {
+  message: 'Indicá el número de ticket o marcá que no hay ticket',
+  path: ['ticket'],
+});
+
+/** POST /equipment: el alta, y si vino a reparar, los datos de su ENTRADA */
+export const createEquipmentRequestSchema = createEquipmentSchema.extend({
+  reparacion: reparacionAltaSchema.optional(),
+});
+
+export type ReparacionAltaInput = z.infer<typeof reparacionAltaSchema>;
+
 export const sendToServiceSchema = z.object({
   servicioId: z.number().int().positive('El servicio externo es obligatorio'),
   motivo: z.string().min(1, 'El motivo es obligatorio'),

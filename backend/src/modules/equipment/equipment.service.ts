@@ -270,6 +270,14 @@ export async function createEquipment(data: {
   observacion?: string;
   especificaciones?: Prisma.InputJsonValue;
   condicion?: CondicionEquipo | null;
+  /** Vino a reparar: se crea en Mantenimiento, asignado a su oficina, con su ENTRADA */
+  reparacion?: {
+    oficinaId: number;
+    motivo: string;
+    comentario?: string;
+    ticket?: string;
+    sinTicket?: boolean;
+  };
 }, usuarioId: number) {
   const existing = await prisma.equipo.findUnique({ where: { serie: data.serie } });
   if (existing) throw new AppError(409, 'Ya existe un equipo con ese número de serie');
@@ -289,6 +297,9 @@ export async function createEquipment(data: {
       throw new AppError(400, 'La plantilla no corresponde al tipo de equipo seleccionado');
     }
   }
+
+  const { reparacion, ...datos } = data;
+  if (reparacion) return createEquipmentForRepair(datos, reparacion, usuarioId);
 
   // Todo equipo nuevo entra al Stock: queda NUEVO, disponible y listo para entregar.
   const stock = await getStockOffice();
@@ -590,6 +601,81 @@ async function assignFromStock(
       oficina: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
       oficinaAsignada: { include: { seccion: { include: { edificio: { include: { ciudad: true } } } } } },
     },
+  });
+}
+
+/**
+ * Alta de un equipo que ya estaba en uso y vino a reparar sin código: no pasa
+ * por Stock. Queda asignado a su oficina, físicamente en Mantenimiento, con el
+ * registro de alta en esa oficina y su ENTRADA (ticket o ticket pendiente).
+ * Cuando está pronto, la SALIDA lo devuelve a la oficina.
+ */
+async function createEquipmentForRepair(
+  data: Omit<Parameters<typeof createEquipment>[0], 'reparacion'>,
+  reparacion: NonNullable<Parameters<typeof createEquipment>[0]['reparacion']>,
+  usuarioId: number,
+) {
+  const oficina = await prisma.oficina.findUnique({ where: { id: reparacion.oficinaId } });
+  if (!oficina) throw new AppError(404, 'Oficina no encontrada');
+  if (oficina.tipo !== 'OFICINA' && oficina.tipo !== 'SOPORTE') {
+    throw new AppError(400, 'El equipo tiene que pertenecer a una oficina (no a Mantenimiento, Stock ni Depósito)');
+  }
+  const mantenimiento = await getMaintenanceOffice();
+
+  return prisma.$transaction(async (db) => {
+    const equipo = await db.equipo.create({
+      data: {
+        serie: data.serie,
+        modelo: data.modelo,
+        templateId: data.templateId,
+        tipoEquipoId: data.tipoEquipoId,
+        oficinaId: mantenimiento.id,
+        oficinaAsignadaId: oficina.id,
+        estado: 'EN_REPARACION',
+        ip: data.ip,
+        mac: data.mac,
+        matricula: data.matricula,
+        asignadoA: data.asignadoA,
+        proveedor: data.proveedor,
+        fechaAdquisicion: data.fechaAdquisicion,
+        nroInventario: data.nroInventario,
+        garantiaHasta: data.garantiaHasta,
+        fechaFinVida: data.fechaFinVida,
+        precioCompra: data.precioCompra,
+        observacion: data.observacion,
+        especificaciones: data.especificaciones ?? Prisma.JsonNull,
+        // Un equipo usado: su estado físico se define al repararlo
+        condicion: data.condicion ?? null,
+        historial: {
+          create: {
+            accion: 'CREACION',
+            oficinaDestinoId: oficina.id,
+            usuarioId,
+            motivo: 'Alta de equipo que vino a reparar',
+            metadata: { altaEnReparacion: true },
+          },
+        },
+      },
+    });
+    await db.historial.create({
+      data: {
+        equipoId: equipo.id,
+        accion: 'ENVIO_SOPORTE',
+        oficinaOrigenId: oficina.id,
+        oficinaDestinoId: mantenimiento.id,
+        usuarioId,
+        motivo: reparacion.motivo,
+        comentario: reparacion.comentario,
+        ticket: reparacion.ticket || null,
+        ticketPendiente: !reparacion.ticket && reparacion.sinTicket === true,
+        // Ya estaba en uso: la SALIDA registra un retorno, no una asignación
+        metadata: { estadoAnterior: 'ACTIVO', altaEnReparacion: true },
+      },
+    });
+    return db.equipo.findUniqueOrThrow({
+      where: { id: equipo.id },
+      include: { tipoEquipo: true, oficina: true, oficinaAsignada: true },
+    });
   });
 }
 

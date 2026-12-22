@@ -42,7 +42,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `GET /equipment/next-serie` — próxima serie libre (max + 1)
 - `GET /equipment/stock` — equipos físicamente en Stock (sin prestados ni en servicio externo), con `stockEtapa` y `stockDesde`
 - `GET /equipment/:id` — detalle completo
-- `POST /equipment` — body: `{serie, modelo, tipoEquipoId, ip?, observacion?}` — sin oficina: siempre se crea en Stock como NUEVO/LISTO (409 si no hay oficina STOCK)
+- `POST /equipment` — body: `{serie, modelo, tipoEquipoId, ip?, observacion?, reparacion?}` — sin `reparacion`: se crea en Stock como NUEVO/LISTO (409 si no hay oficina STOCK). Con `reparacion: {oficinaId, motivo, comentario?, ticket? | sinTicket: true, comentarRedmine?}` (vino a reparar): queda EN_REPARACION en Mantenimiento, asignado a esa oficina (sólo OFICINA/SOPORTE, si no 400), con CREACION + ENVIO_SOPORTE; respuesta con `redmineTicket` y `redmineComentario`
 - `PUT /equipment/:id` — editar equipo
 - `POST /equipment/:id/transfer` — body: `{oficinaDestinoId, motivo}` — en Mantenimiento cambia la oficina asignada; en Stock asigna (mueve físicamente, `ASIGNACION`)
 - `POST /equipment/:id/exit` — body: `{motivo}` — SALIDA desde Mantenimiento hacia la oficina asignada (si es Stock: DISPONIBLE + A_REVISAR)

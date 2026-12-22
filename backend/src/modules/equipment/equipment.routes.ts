@@ -9,7 +9,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import { validate } from '../../middleware/validate.js';
 import * as controller from './equipment.controller.js';
 import {
-  createEquipmentSchema,
+  createEquipmentRequestSchema,
   transferEquipmentSchema,
   sendToSupportSchema,
   entradaSchema,
@@ -86,7 +86,7 @@ router.get('/next-serie', controller.nextSerieHandler);
 router.get('/stock', controller.stockHandler);
 router.get('/maintenance-tickets', controller.maintenanceTicketsHandler);
 router.get('/:id', controller.getByIdHandler);
-router.post('/', validate(createEquipmentSchema), controller.createHandler);
+router.post('/', validate(createEquipmentRequestSchema), controller.createHandler);
 router.put('/:id', validate(updateEquipmentSchema), controller.updateHandler);
 router.post('/:id/transfer', validate(transferEquipmentSchema), controller.transferHandler);
 router.post('/:id/send-to-support', validate(entradaSchema), controller.sendToSupportHandler);

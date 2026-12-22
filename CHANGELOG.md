@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.12.0] - 2026-12-22
+
+### Agregado
+
+- **Alta de un equipo que vino a reparar**: el formulario de nuevo equipo pregunta "¿Cómo llega el equipo?". *Equipo nuevo* lo crea en Stock, como hasta ahora. *Vino a reparar* es para un equipo que ya estaba en uso y no tenía código: se elige la oficina a la que pertenece, el motivo y si hay ticket, y el equipo queda en Mantenimiento, asignado a esa oficina, con su ENTRADA. Sin ticket, PROSEGUIT lo crea en Redmine. Cuando está pronto, la SALIDA lo devuelve a la oficina.
+
+### Corregido
+
+- Un equipo que vino a reparar ya no tiene que darse de alta en Stock: al asignarle la oficina salía directo a ella, como si ya estuviera reparado.
+
 ## [2.11.1] - 2026-12-21
 
 ### Cambiado

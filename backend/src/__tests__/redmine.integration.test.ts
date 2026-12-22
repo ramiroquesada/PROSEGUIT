@@ -248,3 +248,65 @@ describe('Redmine — comentarios en el ticket de la ENTRADA', () => {
     expect(redmine.updateIssue).toHaveBeenLastCalledWith(77777, expect.objectContaining({ statusId: 3 }));
   });
 });
+
+describe('Alta de un equipo que vino a reparar', () => {
+  async function alta(reparacion: Record<string, unknown>) {
+    const seriesRes = await api.get('/api/v1/equipment/next-serie').set('Authorization', `Bearer ${adminToken}`);
+    return api
+      .post('/api/v1/equipment')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        serie: seriesRes.body.nextSerie + 9000 + Math.floor(Math.random() * 5000),
+        tipoEquipoId: tipoId,
+        modelo: 'Equipo Test Vino a Reparar',
+        reparacion,
+      });
+  }
+
+  it('sin ticket: queda en Mantenimiento asignado a su oficina, con su ENTRADA y el ticket creado', async () => {
+    const res = await alta({ oficinaId, motivo: 'No enciende', sinTicket: true });
+    expect(res.status).toBe(201);
+    expect(res.body.estado).toBe('EN_REPARACION');
+    expect(res.body.oficina.tipo).toBe('MANTENIMIENTO');
+    expect(res.body.oficinaAsignada.id).toBe(oficinaId);
+    expect(res.body.redmineTicket).toBe(String(siguienteIssue));
+
+    const hist = await api.get(`/api/v1/history/equipment/${res.body.id}`).set('Authorization', `Bearer ${adminToken}`);
+    const acciones = (hist.body as { accion: string; ticket: string | null; oficinaDestinoId: number }[]).map((h) => h.accion);
+    expect(acciones).toContain('CREACION');
+    const entrada = (hist.body as { accion: string; ticket: string | null }[]).find((h) => h.accion === 'ENVIO_SOPORTE');
+    expect(entrada?.ticket).toBe(String(siguienteIssue));
+
+    // Cuando está pronto, la SALIDA lo devuelve a su oficina como retorno y hereda el ticket
+    const salida = await api.post(`/api/v1/equipment/${res.body.id}/exit`).set('Authorization', `Bearer ${adminToken}`)
+      .send({ motivo: 'Reparado', comentarRedmine: true });
+    expect(salida.status).toBe(200);
+    expect(salida.body.oficina.id).toBe(oficinaId);
+    expect(salida.body.estado).toBe('ACTIVO');
+    expect(salida.body.redmineComentario).toMatchObject({ ticket: String(siguienteIssue), ok: true });
+    const hist2 = await api.get(`/api/v1/history/equipment/${res.body.id}`).set('Authorization', `Bearer ${adminToken}`);
+    expect((hist2.body as { accion: string }[]).some((h) => h.accion === 'RETORNO_SOPORTE')).toBe(true);
+  });
+
+  it('con ticket: lo verifica en Redmine y no crea otro', async () => {
+    const creados = redmine.createIssue.mock.calls.length;
+    const malo = await alta({ oficinaId, motivo: 'Pantalla rota', ticket: '99999' });
+    expect(malo.status).toBe(400);
+
+    const res = await alta({ oficinaId, motivo: 'Pantalla rota', ticket: '4321', comentarRedmine: true });
+    expect(res.status).toBe(201);
+    expect(res.body.redmineTicket).toBeNull();
+    expect(res.body.redmineComentario).toMatchObject({ ticket: '4321', ok: true });
+    expect(redmine.createIssue.mock.calls.length).toBe(creados);
+  });
+
+  it('exige la respuesta del ticket y una oficina normal', async () => {
+    expect((await alta({ oficinaId, motivo: 'X' })).status).toBe(400);
+    const tree = await api.get('/api/v1/locations/tree').set('Authorization', `Bearer ${adminToken}`);
+    const stock = tree.body
+      .flatMap((c: { edificios: { secciones: { oficinas: { id: number; tipo: string }[] }[] }[] }) =>
+        c.edificios.flatMap((e) => e.secciones.flatMap((s) => s.oficinas)))
+      .find((o: { tipo: string }) => o.tipo === 'STOCK');
+    expect((await alta({ oficinaId: stock.id, motivo: 'X', sinTicket: true })).status).toBe(400);
+  });
+});

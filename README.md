@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.11.1
+# PROSEGUIT v2.12.0
 
 **Sistema de Gestión de Inventario IT**
 
@@ -104,6 +104,7 @@
 | **Estado por ubicación** | El estado del equipo se deriva del **tipo** de la oficina donde está, no del campo guardado en la base |
 | **Oficina actual y asignada** | Cada equipo sabe dónde está físicamente y a qué oficina pertenece |
 | **Acciones de equipo** | ENTRADA (a Mantenimiento), SALIDA (vuelve a su asignada), asignar desde Stock, pasar a stock, mandar a depósito (descarte), servicio externo, préstamo. Cada acción acepta un **número de ticket**; en la ENTRADA es obligatorio responder si hay ticket |
+| **Alta de equipos** | Un equipo nuevo se crea en Stock. Uno en uso que vino a reparar sin código se da de alta con *Vino a reparar*: queda en Mantenimiento, asignado a su oficina, con su ENTRADA y la pregunta del ticket |
 | **Stock de equipos** | Oficina única "Stock disponible": equipos listos para entregar por tipo, etapas *A revisar* / *Listo*, días en stock, condición y reserva para una oficina |
 | **Insumos** | Lo que no tiene número de serie (cables, pilas, periféricos…): ingresos, entregas, ajustes por conteo, stock mínimo |
 | **Historial de auditoría** | Toda acción registra motivo, técnico, ticket, ubicación origen/destino y fecha; las ediciones guardan el antes → después |
@@ -136,7 +137,7 @@
 | **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
 | **Logging** | Pino + request-id | 10.x |
-| **Tests** | Vitest (304 unitarios, 61 de integración) | 4.x |
+| **Tests** | Vitest (304 unitarios, 64 de integración) | 4.x |
 | **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`

@@ -27,8 +27,9 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.11.1)
+## Estado actual del proyecto (diciembre 2026 · v2.12.0)
 
+> v2.12.0 (alta de equipos que vinieron a reparar) está en `main`, **sin desplegar**: deploy normal, sin pasos propios.
 > En producción: v2.11.1, **desplegada en la oficina el 21/12/2026** (desde v2.11.0, commit `24df3a6`; backup previo en `backups/20261221T135019Z-24df3a6/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después, 0 entradas pendientes de ticket. El contenedor lee los estados de Redmine (cerrados: 5 Cerrada y 6 Rechazada).
 > v2.11.0 se desplegó el 21/12/2026 (desde v2.10.0, commit `e653481`; backup previo en `backups/20261221T130624Z-e653481/` del servidor). Sin migraciones; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5032 historial, 49 préstamos). Redmine activado (`REDMINE_URL=http://10.20.10.191`, API key del usuario PROSEGUIT de Redmine y `APP_PUBLIC_URL=http://10.20.10.91` en `.env.production`): el contenedor llega a Redmine con 200. Rige desde ese día: la única entrada pendiente anterior (id 9508, serie 2215, "Ingreso de prueba") se sacó de pendientes antes de activar, para no crearle ticket.
 > v2.10.0 se desplegó el 18/12/2026 (desde v2.9.0, commit `18be617`; backup previo en `backups/20261218T144338Z-18be617/` del servidor). Migración `20261218000000_ticket_pendiente` aplicada; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5031 historial, 49 préstamos). `INTEGRATION_API_KEY` configurada en `.env.production`: la API de integración responde 200 con clave y 401 sin ella. La clave se le pasa a Julián por canal privado.
@@ -38,6 +39,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.7.0 (commit `3762dea`, botón "Mandar a depósito") ya estaba en producción, verificada el 15/12/2026.
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
+
+### ✅ Completado (diciembre 22) — v2.12.0
+
+- **Alta de un equipo que vino a reparar** — el formulario de nuevo equipo pregunta "¿Cómo llega el equipo?": *Equipo nuevo* (a Stock, como siempre) o *Vino a reparar* (ya en uso, sin código). Con la segunda, pide la oficina a la que pertenece, el motivo y la pregunta del ticket de la ENTRADA. `POST /equipment` con `reparacion` (`reparacionAltaSchema` / `createEquipmentRequestSchema` en shared) → `createEquipmentForRepair`: EN_REPARACION en Mantenimiento, asignada = esa oficina, CREACION en la oficina + ENVIO_SOPORTE con `metadata.estadoAnterior = 'ACTIVO'` (la SALIDA registra RETORNO_SOPORTE). Sin ticket, el controller lo crea en Redmine como en cualquier ENTRADA. Antes un equipo así se daba de alta en Stock y al asignarle oficina salía directo, sin pasar por Mantenimiento
 
 ### ✅ Completado (diciembre 21) — v2.11.1
 
@@ -192,7 +197,7 @@ npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
 npm test                 # 304 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 61 tests de integración (base temporal; requiere npm run db:up)
+cd backend && npm run test:integration  # 64 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -305,7 +310,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
                    (Disponible, A revisar)    └── asignada=Depósito + SALIDA ──► Depósito (descarte)
 ```
 
-1. **Alta** — sin preguntar ubicación: el backend crea el equipo en Stock (actual y asignada), estado `NUEVO`, etapa `LISTO`. La serie se pre-rellena con `max(serie) + 1`.
+1. **Alta** — sin preguntar ubicación: el backend crea el equipo en Stock (actual y asignada), estado `NUEVO`, etapa `LISTO`. La serie se pre-rellena con `max(serie) + 1`. Excepción: un equipo en uso que vino a reparar sin código se da de alta con *Vino a reparar* y nace en Mantenimiento con su ENTRADA, asignado a su oficina (no pasa por Stock).
 2. **Asignar** — desde la ficha (equipo en Stock) se elige la oficina destino; queda `ACTIVO`.
 3. **Volver a stock** — botón **Pasar a stock** en la ficha (`POST /equipment/:id/send-to-stock`, body `{motivo, comentario?, condicion?}`), desde una oficina, Mantenimiento o Depósito. Mueve actual y asignada a Stock y registra `TRANSFERENCIA` con `metadata.paseAStock`. Queda `DISPONIBLE` y `A_REVISAR` hasta que se marque como listo (un equipo que nunca se asignó sigue `NUEVO` y `LISTO`). El camino ENTRADA → asignada "Stock disponible" → SALIDA sigue funcionando.
 4. **Etapas de stock** — `Equipo.stockEtapa` (`A_REVISAR` | `LISTO`) y `Equipo.stockDesde` (para "días en stock"). Se limpian al salir del Stock. Cambio con `PATCH /equipment/:id/stock-stage` (acepta `condicion?` al marcar listo).
