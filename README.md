@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.12.0
+# PROSEGUIT v2.12.1
 
 **Sistema de Gestión de Inventario IT**
 

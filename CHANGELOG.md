@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.12.1] - 2026-12-28
+
+### Corregido
+
+- La sesión ya no se cierra antes de las 00:00 por usar PROSEGUIT en varias pestañas: cada una toma la última sesión renovada por las otras.
+- Un corte de red o un error del servidor al renovar la sesión ya no manda al login: falla ese pedido y se puede reintentar.
+- Si en otra pestaña entra otro usuario, la pestaña vieja se recarga en vez de mezclar las dos sesiones.
+
 ## [2.12.0] - 2026-12-22
 
 ### Agregado

@@ -40,6 +40,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
+### ✅ Completado (diciembre 28) — v2.12.1
+
+- **Sesión compartida entre pestañas** — cada renovación anula el refresh token anterior, y una pestaña con el token viejo en memoria cerraba la sesión. `api-client.ts` toma de `localStorage` la última sesión guardada antes de renovar (`syncFromStorage`) y, si el servidor la rechaza, espera hasta 1,5 s por si otra pestaña renovó a la vez. Sólo un rechazo (400/401/404) manda al login; red caída o 5xx no. Si en otra pestaña entró otro usuario, recarga. No usa `navigator.locks`: producción va por `http://` y ahí no existe
+
 ### ✅ Completado (diciembre 22) — v2.12.0
 
 - **Alta de un equipo que vino a reparar** — el formulario de nuevo equipo pregunta "¿Cómo llega el equipo?": *Equipo nuevo* (a Stock, como siempre) o *Vino a reparar* (ya en uso, sin código). Con la segunda, pide la oficina a la que pertenece, el motivo y la pregunta del ticket de la ENTRADA. `POST /equipment` con `reparacion` (`reparacionAltaSchema` / `createEquipmentRequestSchema` en shared) → `createEquipmentForRepair`: EN_REPARACION en Mantenimiento, asignada = esa oficina, CREACION en la oficina + ENVIO_SOPORTE con `metadata.estadoAnterior = 'ACTIVO'` (la SALIDA registra RETORNO_SOPORTE). Sin ticket, el controller lo crea en Redmine como en cualquier ENTRADA. Antes un equipo así se daba de alta en Stock y al asignarle oficina salía directo, sin pasar por Mantenimiento
