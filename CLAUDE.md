@@ -27,9 +27,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ---
 
-## Estado actual del proyecto (diciembre 2026 · v2.12.1)
+## Estado actual del proyecto (diciembre 2026 · v2.13.0)
 
-> En producción: v2.12.1, **desplegada en la oficina el 28/12/2026** (desde v2.12.0, commit `89ee58b`; backup previo en `backups/20261228T124506Z-89ee58b/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1488 equipos, 5056 historial, 49 préstamos). Redmine sigue activo (200).
+> En producción: v2.13.0, **desplegada en la oficina el 29/12/2026** (desde v2.12.1, commit `a92b40e`; backup previo en `backups/20261229T103125Z-a92b40e/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1488 equipos, 5060 historial, 49 préstamos). El contenedor trae los últimos 10 tickets del Redmine real.
+> v2.12.1 se desplegó el 28/12/2026 (desde v2.12.0, commit `89ee58b`; backup previo en `backups/20261228T124506Z-89ee58b/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1488 equipos, 5056 historial, 49 préstamos). Redmine sigue activo (200).
 > v2.12.0 se desplegó el 22/12/2026 (desde v2.11.1, commit `56c48b3`; backup previo en `backups/20261222T103728Z-56c48b3/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1487 equipos, 5039 historial, 49 préstamos). Redmine sigue activo (200).
 > v2.11.1 se desplegó el 21/12/2026 (desde v2.11.0, commit `24df3a6`; backup previo en `backups/20261221T135019Z-24df3a6/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después, 0 entradas pendientes de ticket. El contenedor lee los estados de Redmine (cerrados: 5 Cerrada y 6 Rechazada).
 > v2.11.0 se desplegó el 21/12/2026 (desde v2.10.0, commit `e653481`; backup previo en `backups/20261221T130624Z-e653481/` del servidor). Sin migraciones; conteos iguales antes y después (109 oficinas, 78 secciones, 1486 equipos, 5032 historial, 49 préstamos). Redmine activado (`REDMINE_URL=http://10.20.10.191`, API key del usuario PROSEGUIT de Redmine y `APP_PUBLIC_URL=http://10.20.10.91` en `.env.production`): el contenedor llega a Redmine con 200. Rige desde ese día: la única entrada pendiente anterior (id 9508, serie 2215, "Ingreso de prueba") se sacó de pendientes antes de activar, para no crearle ticket.
@@ -41,7 +42,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
-### ✅ Completado (diciembre 29) — v2.13.0 (sin desplegar)
+### ✅ Completado (diciembre 29) — v2.13.0
 
 - **Elegir el ticket de una lista** — con "Sí, tiene ticket" (ENTRADA y alta *Vino a reparar*), `components/TicketPicker.tsx` muestra los últimos 10 tickets del proyecto de Redmine (todos los estados, por id descendente) y al elegir uno completa el número. `GET /history/redmine/recent-tickets` → `listRecentTickets` (503 sin Redmine, 502 si falla: queda sólo el campo). Sin caché: se piden cada vez que se abre
 

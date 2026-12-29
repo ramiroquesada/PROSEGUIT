@@ -17,7 +17,7 @@
 
 > PROSEGUIT reemplaza al sistema heredado "seguit v1" (PHP/MySQL). Gestiona los equipos informáticos de la Intendencia distribuidos en ciudades, edificios, secciones y oficinas, con historial completo de movimientos, stock, préstamos, servicio técnico externo, licencias e insumos.
 >
-> **En producción:** v2.12.1 (desplegada el 28/12/2026): la sesión no se cierra al usar varias pestañas, alta de equipos que vinieron a reparar, y tickets en Redmine creados, comentados, reabiertos o resueltos por PROSEGUIT.
+> **En producción:** v2.13.0 (desplegada el 29/12/2026): elegir el ticket entre los últimos de Redmine, la sesión no se cierra al usar varias pestañas, alta de equipos que vinieron a reparar, y tickets en Redmine creados, comentados, reabiertos o resueltos por PROSEGUIT.
 
 ---
 
