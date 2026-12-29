@@ -19,6 +19,7 @@ const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const BulkEquipmentPage = lazy(() => import('./pages/BulkEquipmentPage'));
 const LabelsPage = lazy(() => import('./pages/LabelsPage'));
 const AccessLogPage = lazy(() => import('./pages/AccessLogPage'));
+const DepositPage = lazy(() => import('./pages/DepositPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const SuppliesPage = lazy(() => import('./pages/SuppliesPage'));
 const SupplyDetailPage = lazy(() => import('./pages/SupplyDetailPage'));
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="equipos/:id/editar" element={<EquipmentFormPage />} />
           <Route path="equipos/:id/hoja" element={<EquipmentSheetPage />} />
           <Route path="stock" element={<StockPage />} />
+          <Route path="deposito" element={<DepositPage />} />
           <Route path="insumos" element={<SuppliesPage />} />
           <Route path="insumos/:id" element={<SupplyDetailPage />} />
           <Route path="prestamos" element={<LoansPage />} />

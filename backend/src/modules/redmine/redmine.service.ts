@@ -17,6 +17,7 @@ import { RUTA_OFICINA } from '../locations/locations.service.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { ACCION_LABEL } from '../../utils/export-labels.js';
 import { PENDIENTE_INCLUDE, oficinaDto, setTicket, type HistorialPendiente } from '../integration/integration.service.js';
 import { createRedmineClient, RedmineError, type IssueReciente, type NuevoIssue, type RedmineClient } from './redmine.client.js';
 
@@ -118,6 +119,11 @@ export function createTicketForHistory(historialId: number): Promise<string> {
   const intento = crearTicket(client, historialId).finally(() => enCurso.delete(historialId));
   enCurso.set(historialId, intento);
   return intento;
+}
+
+/** Si en este momento se está creando el ticket de ese registro */
+export function isCreatingTicket(historialId: number) {
+  return enCurso.has(historialId);
 }
 
 async function crearTicket(redmine: RedmineClient, historialId: number): Promise<string> {
@@ -255,11 +261,11 @@ export interface ResultadoComentario {
 }
 
 /** Movimientos con el equipo todavía en Mantenimiento: un ticket cerrado se reabre y queda abierto */
-const SIGUE_EN_MANTENIMIENTO: MovimientoComentado[] = ['entrada', 'envioService', 'retornoService', 'cambioAsignada'];
+const SIGUE_EN_MANTENIMIENTO: MovimientoComentado[] = ['entrada', 'envioService', 'retornoService', 'cambioAsignada', 'cambioTicket'];
 
 export type MovimientoComentado =
   | 'entrada' | 'salida' | 'envioService' | 'retornoService'
-  | 'cambioAsignada' | 'paseAStock' | 'paseADeposito' | 'asignacion';
+  | 'cambioAsignada' | 'cambioTicket' | 'paseAStock' | 'paseADeposito' | 'marcaDeposito' | 'asignacion';
 
 const COMENTARIO_INCLUDE = {
   usuario: { select: { nombre: true, ficha: true } },
@@ -290,10 +296,14 @@ function tituloNota(
       return `El ${equipo} volvió del servicio externo${servicioTxt} y sigue en Mantenimiento.`;
     case 'cambioAsignada':
       return `Se cambió la oficina asignada del ${equipo}; sigue en Mantenimiento.`;
+    case 'cambioTicket':
+      return `El ${equipo} está en Mantenimiento y se vinculó a este ticket en PROSEGUIT.`;
     case 'paseAStock':
       return `El ${equipo} pasó a Stock disponible.`;
     case 'paseADeposito':
       return `El ${equipo} pasó a Depósito (descarte / en desuso).`;
+    case 'marcaDeposito':
+      return `El ${equipo} no vuelve a uso: quedó marcado para llevar a Depósito (descarte / en desuso).`;
     case 'asignacion': {
       const meta = h.metadata as { reemplazaA?: { serie: number } } | null;
       const reemplazo = meta?.reemplazaA ? ` como reemplazo del equipo serie ${meta.reemplazaA.serie}` : '';
@@ -306,7 +316,7 @@ function tituloNota(
 export function buildNote(
   tipo: MovimientoComentado,
   h: RegistroComentado,
-  extra: { servicio?: string | null; diagnostico?: string | null } = {},
+  extra: { servicio?: string | null; diagnostico?: string | null; previos?: RegistroComentado[] } = {},
   urlApp = appPublicUrl,
 ): string {
   const equipo = `${h.equipo.tipoEquipo.nombre} serie ${h.equipo.serie}`;
@@ -321,8 +331,20 @@ export function buildNote(
     `Técnico: ${h.usuario.nombre} (ficha ${h.usuario.ficha})`,
     `Fecha: ${fechaUy.format(h.fecha)}`,
     urlApp ? `Ficha en PROSEGUIT: ${urlApp}/equipos/${h.equipo.id}` : null,
+    ...(extra.previos?.length ? ['', 'Lo registrado hasta ahora:', ...extra.previos.flatMap(resumenMovimiento)] : []),
   ];
   return lineas.filter((l): l is string => l !== null).join('\n');
+}
+
+/** Un movimiento que se había comentado en el ticket anterior, para repetirlo en el nuevo */
+function resumenMovimiento(h: RegistroComentado): string[] {
+  const { diagnostico } = (h.metadata ?? {}) as { diagnostico?: string };
+  const accion = h.accion === 'ENVIO_SOPORTE' ? 'ENTRADA a Mantenimiento' : ACCION_LABEL[h.accion] ?? h.accion;
+  return [
+    `- ${fechaUy.format(h.fecha)}, ${accion}: ${h.motivo} (${h.usuario.nombre}, ficha ${h.usuario.ficha})`,
+    ...(diagnostico ? [`  Diagnóstico: ${diagnostico}`] : []),
+    ...(h.comentario ? [`  Comentario: ${h.comentario}`] : []),
+  ];
 }
 
 /** Un número de issue de Redmine (los tickets viejos escritos a mano, tipo "HD-12", no lo son) */
@@ -347,7 +369,20 @@ export async function commentOnLatestMovement(
   });
   if (!h || !esTicketRedmine(h.ticket)) return null;
 
-  let extra: { servicio?: string | null; diagnostico?: string | null } = {};
+  let extra: Parameters<typeof buildNote>[2] = {};
+  if (tipo === 'cambioTicket') {
+    // Lo comentado en el ticket anterior no se ve en el nuevo: se repite desde la ENTRADA
+    const { cambioTicket } = (h.metadata ?? {}) as { cambioTicket?: { historialId: number } };
+    if (cambioTicket) {
+      extra = {
+        previos: await prisma.historial.findMany({
+          where: { equipoId, id: { gte: cambioTicket.historialId, lt: h.id }, ticket: h.ticket, accion: { not: 'EDICION' } },
+          orderBy: { id: 'asc' },
+          include: COMENTARIO_INCLUDE,
+        }),
+      };
+    }
+  }
   if (tipo === 'envioService' || tipo === 'retornoService') {
     const envio = await prisma.envioServicio.findFirst({
       where: { equipoId },

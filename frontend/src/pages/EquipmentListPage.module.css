@@ -603,3 +603,12 @@
   .bulkBtn { justify-content: center; }
   .select { flex: 1; min-width: 120px; }
 }
+
+/* Marcado para llevar al Depósito (todavía no se movió) */
+.paraDeposito {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-warning-hover);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}

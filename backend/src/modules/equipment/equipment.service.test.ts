@@ -42,7 +42,7 @@ vi.mock('../../utils/prisma.js', () => ({
   },
 }));
 
-import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, sendToDeposit, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, MAX_FOTOS_POR_EQUIPO, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
+import { transferEquipment, sendToSupport, exitEquipment, createEquipment, setStockStage, sendToStock, sendToDeposit, markForDeposit, unmarkForDeposit, sendMarkedToDeposit, updateEquipment, getNextSerie, returnFromService, saveEquipmentImage, MAX_FOTOS_POR_EQUIPO, deleteEquipmentImage, updateImageDescription, sendToService, diffEquipo, setStockReservation } from './equipment.service.js';
 import { prisma } from '../../utils/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 
@@ -389,6 +389,75 @@ describe('setStockStage', () => {
     });
 
     await expect(setStockStage(1, { etapa: 'LISTO' }, 99)).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+// ─── Marca para depósito ─────────────────────────────────────────────────────
+
+describe('marcar para depósito', () => {
+  const marcado = (over = {}) => ({
+    id: 1, estado: 'EN_REPARACION', oficinaId: 99, oficinaAsignadaId: 7, oficina: { id: 99, tipo: 'MANTENIMIENTO' },
+    paraDepositoDesde: new Date('2026-12-20T12:00:00Z'), paraDepositoMotivo: 'Muy viejo', ...over,
+  });
+  beforeEach(() => mockPrisma.equipo.update.mockResolvedValue({ id: 1 }));
+
+  it('no mueve el equipo, hereda el ticket de la ENTRADA y no registra oficina destino', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(marcado({ paraDepositoDesde: null }));
+    mockPrisma.historial.findFirst.mockResolvedValue({ accion: 'ENVIO_SOPORTE', ticket: '22040' });
+    await markForDeposit(1, { motivo: 'Muy viejo' }, 9);
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ paraDepositoMotivo: 'Muy viejo', paraDepositoDesde: expect.any(Date), reservadoParaId: null });
+    expect(data).not.toHaveProperty('oficinaId');
+    expect(data).not.toHaveProperty('estado');
+    expect(data.historial.create).toMatchObject({ accion: 'CAMBIO_ESTADO', ticket: '22040', metadata: { paraDeposito: true } });
+    expect(data.historial.create).not.toHaveProperty('oficinaDestinoId');
+  });
+
+  it('rechaza si ya está marcado, en Depósito, prestado o en servicio externo', async () => {
+    for (const eq of [
+      marcado(),
+      marcado({ paraDepositoDesde: null, oficina: { tipo: 'DEPOSITO' } }),
+      marcado({ paraDepositoDesde: null, estado: 'PRESTADO' }),
+      marcado({ paraDepositoDesde: null, estado: 'EN_SERVICIO_EXTERNO' }),
+    ]) {
+      mockPrisma.equipo.findUnique.mockResolvedValue(eq);
+      await expect(markForDeposit(1, { motivo: 'x' }, 9)).rejects.toMatchObject({ statusCode: 400 });
+    }
+  });
+
+  it('marcado no puede salir, asignarse, ir a service, a stock ni reservarse', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(marcado({ oficinaAsignada: { tipo: 'OFICINA' } }));
+    const motivo = 'x';
+    await expect(exitEquipment(1, { motivo }, 9)).rejects.toThrow('marcado para depósito');
+    await expect(transferEquipment(1, { motivo, oficinaDestinoId: 10 }, 9)).rejects.toThrow('marcado para depósito');
+    await expect(sendToService(1, { motivo, servicioId: 1 }, 9)).rejects.toThrow('marcado para depósito');
+    await expect(sendToStock(1, { motivo }, 9)).rejects.toThrow('marcado para depósito');
+    mockPrisma.equipo.findUnique.mockResolvedValue(marcado({ oficina: { tipo: 'STOCK' } }));
+    await expect(setStockReservation(1, { oficinaId: 10 }, 9)).rejects.toThrow('marcado para depósito');
+    await expect(setStockStage(1, { etapa: 'LISTO' }, 9)).rejects.toThrow('marcado para depósito');
+    expect(mockPrisma.equipo.update).not.toHaveBeenCalled();
+  });
+
+  it('quitar la marca la borra y sólo vale si estaba marcado', async () => {
+    mockPrisma.equipo.findUnique.mockResolvedValue(marcado());
+    await unmarkForDeposit(1, 9);
+    expect(mockPrisma.equipo.update.mock.calls[0][0].data).toMatchObject({ paraDepositoDesde: null, paraDepositoMotivo: null });
+    mockPrisma.equipo.findUnique.mockResolvedValue(marcado({ paraDepositoDesde: null }));
+    await expect(unmarkForDeposit(1, 9)).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('el traslado usa motivo y ticket de la marca, y omite los que ya no están marcados', async () => {
+    mockPrisma.oficina.findFirst.mockResolvedValue({ id: 60, tipo: 'DEPOSITO' });
+    mockPrisma.historial.findFirst.mockResolvedValue({ accion: 'CAMBIO_ESTADO', ticket: '22040' });
+    mockPrisma.equipo.findUnique
+      .mockResolvedValueOnce(marcado())
+      .mockResolvedValueOnce(marcado({ id: 2, paraDepositoDesde: null, paraDepositoMotivo: null }));
+    const res = await sendMarkedToDeposit([1, 2, 1], 'Viaje de fin de año', 9);
+    expect(res).toEqual({ enviados: [1], omitidos: [{ id: 2, error: 'El equipo ya no está marcado para depósito' }] });
+    expect(mockPrisma.equipo.update).toHaveBeenCalledTimes(1);
+    const data = mockPrisma.equipo.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({ oficinaId: 60, oficinaAsignadaId: 60, estado: 'EN_DEPOSITO', paraDepositoDesde: null });
+    expect(data.historial.create).toMatchObject({ motivo: 'Muy viejo', comentario: 'Viaje de fin de año', ticket: '22040' });
   });
 });
 

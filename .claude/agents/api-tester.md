@@ -48,6 +48,8 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 - `POST /equipment/:id/exit` — body: `{motivo}` — SALIDA desde Mantenimiento hacia la oficina asignada (si es Stock: DISPONIBLE + A_REVISAR)
 - `PATCH /equipment/:id/stock-stage` — body: `{etapa: 'A_REVISAR'|'LISTO', comentario?, condicion?}` — sólo equipos en Stock
 - `POST /equipment/:id/send-to-stock` — body: `{motivo, comentario?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — pase directo a Stock; 400 si ya está en Stock, prestado o en servicio externo
+- `POST /equipment/:id/deposit-mark` — mismo body que send-to-deposit — marca para depósito sin mover; 400 si ya está marcado, en Depósito, prestado o en service. `DELETE` quita la marca (400 si no la tiene). Marcado, las demás acciones salvo ENTRADA y send-to-deposit dan 400
+- `GET /equipment/deposit-queue` → marcados; `POST /equipment/deposit-queue/send` — body: `{ids: number[], comentario?}` → `{enviados: number[], omitidos: [{id, error}]}`
 - `POST /equipment/:id/send-to-deposit` — body: `{motivo, comentario?, ticket?, condicion?: 'BUENO'|'CON_DETALLES'|'SOLO_REPUESTOS'}` — manda a la oficina Depósito (EN_DEPOSITO); 400 si ya está en Depósito, prestado o en servicio externo; 409 si no hay oficina Depósito
 - `POST /equipment/:id/send-to-support` — body: `{motivo, comentario?, ticket?, sinTicket?}` — ENTRADA. Exige `ticket` **o** `sinTicket: true` (ni ambos ni ninguno → 400). Con `sinTicket` el historial queda `ticketPendiente: true`; si Redmine está configurado se crea el ticket ahí mismo y la respuesta trae `redmineTicket` (número o null si falló)
 - `POST /equipment/:id/send-to-service` — body: `{servicioId, motivo}`
@@ -142,6 +144,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 ### History — Redmine
 - `GET /history/redmine` → `{enabled}`
 - `GET /history/redmine/recent-tickets` → últimos 10 tickets `[{id, subject, estado, autor, creado}]`; 503 sin Redmine configurado, 502 si Redmine falla
+- `PATCH /history/:id/ticket` — body: `{ticket, comentario?, comentarRedmine?}` → `{historialId, ticket, redmineComentario}`; cambia el ticket de una ENTRADA y lo heredado. 400 si no es ENTRADA, es el mismo ticket o no existe en Redmine; 404; 409 si cambió mientras tanto
 - `POST /history/:id/redmine-ticket` → `{historialId, ticket}`; 503 sin Redmine configurado, 502 si Redmine falla, 409 si el registro no espera ticket, 404 si no existe
 
 ### Integration (`/integration`, sólo con `X-Api-Key`)

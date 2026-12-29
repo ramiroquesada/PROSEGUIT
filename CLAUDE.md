@@ -42,6 +42,12 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
+### ✅ Completado (diciembre 29) — v2.14.0 (sin desplegar)
+
+- **Marcar para depósito** — los equipos se llevan al Depósito de a muchos, así que la ficha ofrece "Marcar para depósito" (`POST /equipment/:id/deposit-mark`, `DELETE` para quitarla) y no mueve nada: guarda `Equipo.paraDepositoDesde` / `paraDepositoMotivo` y registra `CAMBIO_ESTADO` con `metadata.paraDeposito`, **sin oficina destino** (si la tuviera, `ticketDeEntradaActual` la tomaría como llegada). La página `/deposito` (`DepositPage`) lista los marcados (`GET /equipment/deposit-queue`) y los lleva juntos (`POST /equipment/deposit-queue/send` `{ids, comentario?}` → `{enviados, omitidos}`, una transacción por equipo) con el motivo y ticket de la marca
+- **Cambiar el ticket de una ENTRADA** — `PATCH /history/:id/ticket` `{ticket, comentario?, comentarRedmine?}` → `changeEntradaTicket` (`history/change-ticket.service.ts`): cambia la ENTRADA, los registros de ese paso por Mantenimiento con el ticket viejo y la ASIGNACION del reemplazo, y deja un registro EDICION con `metadata.cambioTicket` (sin oficina destino). Comenta en el nuevo (`cambioTicket`, repite los movimientos desde la ENTRADA) sólo si el equipo sigue en Mantenimiento por esa ENTRADA; el viejo no se toca en Redmine. Diálogo: `components/ChangeTicketDialog.tsx`
+- Marcado: `rechazarSiVaADeposito` bloquea SALIDA, cambio de asignada, asignar, service, pasar a stock, etapa y reserva (y préstamos); la ENTRADA sí se permite y conserva la marca. No cuenta en `/stock` ni en `enStock` del dashboard. En Redmine se comenta al marcar (`marcaDeposito`), no en el traslado, para no tocar tickets ya cerrados
+
 ### ✅ Completado (diciembre 29) — v2.13.0
 
 - **Elegir el ticket de una lista** — con "Sí, tiene ticket" (ENTRADA y alta *Vino a reparar*), `components/TicketPicker.tsx` muestra los últimos 10 tickets del proyecto de Redmine (todos los estados, por id descendente) y al elegir uno completa el número. `GET /history/redmine/recent-tickets` → `listRecentTickets` (503 sin Redmine, 502 si falla: queda sólo el campo). Sin caché: se piden cada vez que se abre
@@ -130,10 +136,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | Módulo | Endpoints principales |
 |--------|----------------------|
 | `auth` | POST login, refresh, logout |
-| `equipment` | GET list/detail/stock, GET maintenance-tickets (reemplazos), GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
+| `equipment` | GET list/detail/stock, GET maintenance-tickets (reemplazos), GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation, POST/DELETE deposit-mark, GET deposit-queue, POST deposit-queue/send |
 | `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move, GET offices/:id/merge-preview, POST offices/:id/merge (unificar) |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
-| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV), GET redmine (activo?), GET redmine/recent-tickets (últimos 10), POST :id/redmine-ticket |
+| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV), GET redmine (activo?), GET redmine/recent-tickets (últimos 10), POST :id/redmine-ticket, PATCH :id/ticket |
 | `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
 | `licenses` | GET list/summary/detail, POST crear, PUT editar, DELETE (con estado derivado) |
 | `model-templates` | CRUD completo (admin only) |
@@ -144,7 +150,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `integration` | Sólo con `X-Api-Key` (sistema de tickets): GET pending-tickets, PUT history/:id/ticket, GET equipment/:serie, GET tickets/:ticket |
 | `supplies` | GET/POST/PUT categories, GET list/detail, POST crear, PUT editar (incl. baja), POST :id/movements (INGRESO/ENTREGA/AJUSTE), GET movements (registro global), GET export (CSV) |
 
-### ✅ Frontend — 21 rutas (19 páginas)
+### ✅ Frontend — 22 rutas (20 páginas)
 
 | Ruta | Página | Descripción |
 |------|--------|-------------|
@@ -158,6 +164,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `/equipos/:id/hoja` | EquipmentSheetPage | Hoja de entrega imprimible (A4) con datos del equipo y firmas |
 | `/equipos/lote` | BulkEquipmentPage | Carga masiva: campos compartidos + tabla por equipo con series correlativas |
 | `/stock` | StockPage | Equipos disponibles por tipo, etapas A revisar / Listo, días en stock |
+| `/deposito` | DepositPage | Equipos marcados para depósito y botón para llevarlos todos juntos |
 | `/insumos` | SuppliesPage | Insumos por categoría (búsqueda, plegables, ingreso/entrega rápida) + pestaña Movimientos |
 | `/insumos/:id` | SupplyDetailPage | Stock del insumo, ingreso/entrega/ajuste, editar, baja, movimientos |
 | `/prestamos` | LoansPage | Lista + nuevo préstamo por serie |
@@ -173,7 +180,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 ### ✅ Características implementadas
 - Auth completa con JWT access + refresh tokens con **rotación automática** (cada refresh emite un nuevo refresh token, invalidando el anterior). **Todas las sesiones vencen a las 00:00** (hora de Uruguay): cada día queda un login en el registro de accesos
 - Página de cambio de contraseña (`/cambiar-password`) — **redirige forzosamente** si `forcePasswordChange` es true (ProtectedRoute lo intercepta)
-- Acciones de equipos: ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina / asignar desde Stock, pasar a stock, mandar a depósito (descarte), enviar y retornar de servicio externo, préstamo. No hay "baja": el descarte es **Mandar a depósito**
+- Acciones de equipos: ENTRADA (a Mantenimiento), SALIDA (vuelve a su oficina asignada), cambiar oficina / asignar desde Stock, pasar a stock, mandar a depósito (descarte), enviar y retornar de servicio externo, préstamo. No hay "baja": el descarte es **Marcar para depósito** y llevarlos juntos desde `/deposito`
 - Historial completo de cada acción con motivo, ubicación origen/destino, técnico y fecha
 - Préstamos: crear por número de serie, registrar devolución
 - **Licencias de software**: gestión por equipo con estado derivado (VIGENTE, POR_VENCER, VENCIDA), búsqueda, filtros, resumen por software
@@ -206,8 +213,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 307 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 65 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 312 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 73 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -325,7 +332,7 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
 3. **Volver a stock** — botón **Pasar a stock** en la ficha (`POST /equipment/:id/send-to-stock`, body `{motivo, comentario?, condicion?}`), desde una oficina, Mantenimiento o Depósito. Mueve actual y asignada a Stock y registra `TRANSFERENCIA` con `metadata.paseAStock`. Queda `DISPONIBLE` y `A_REVISAR` hasta que se marque como listo (un equipo que nunca se asignó sigue `NUEVO` y `LISTO`). El camino ENTRADA → asignada "Stock disponible" → SALIDA sigue funcionando.
 4. **Etapas de stock** — `Equipo.stockEtapa` (`A_REVISAR` | `LISTO`) y `Equipo.stockDesde` (para "días en stock"). Se limpian al salir del Stock. Cambio con `PATCH /equipment/:id/stock-stage` (acepta `condicion?` al marcar listo).
 4b. **Condición** — `Equipo.condicion` (`BUENO` | `CON_DETALLES` | `SOLO_REPUESTOS`, nula = sin definir): estado físico de la unidad, independiente de la ubicación. Las altas nuevas quedan en `BUENO`. Se carga al pasar a stock, al marcar listo o desde Editar; se conserva al asignar. Labels y colores en `CONDICION_LABEL` / `CONDICION_COLOR` de `frontend/src/lib/equipment-status.ts`.
-4c. **Descartar** — botón **Mandar a depósito** en la ficha (`POST /equipment/:id/send-to-deposit`, body `{motivo, comentario?, ticket?, condicion?}`), desde una oficina, Mantenimiento o Stock (no si está prestado o en servicio externo). Mueve actual y asignada a la oficina Depósito, deja el estado `EN_DEPOSITO` (también si era `NUEVO`), limpia etapa y reserva de stock y registra `TRANSFERENCIA` con `metadata.paseADeposito`. Se recupera con **Pasar a stock**. El camino ENTRADA → asignada Depósito → SALIDA sigue funcionando.
+4c. **Descartar** — **Marcar para depósito** en la ficha y, el día del viaje, **Llevar a depósito** desde `/deposito` (ver v2.14.0). Para uno solo, ya marcado, **Mandar ahora** (`POST /equipment/:id/send-to-deposit`, body `{motivo, comentario?, ticket?, condicion?}`), desde una oficina, Mantenimiento o Stock (no si está prestado o en servicio externo). Mueve actual y asignada a la oficina Depósito, deja el estado `EN_DEPOSITO` (también si era `NUEVO`), limpia etapa y reserva de stock y registra `TRANSFERENCIA` con `metadata.paseADeposito`. Se recupera con **Pasar a stock**. El camino ENTRADA → asignada Depósito → SALIDA sigue funcionando.
 5. **"Nuevo" = nunca asignado a una oficina.** Un NUEVO que va de Stock a Mantenimiento (ENTRADA) y vuelve sigue siendo NUEVO: la ENTRADA guarda `metadata.estadoAnterior` en el historial y la SALIDA lo consulta. Si en cambio sale a una oficina, se registra `ASIGNACION`.
 6. **Equipos NUEVO previos al Stock** (en Mantenimiento, asignados a Soporte): se pasan con el script de una sola vez `backend/src/scripts/pasar-nuevos-a-stock.ts`. Vista previa por defecto, `--apply` para aplicar, `--todas-las-oficinas` para incluir otras oficinas asignadas. Excluye los que tienen uso previo en el historial (ASIGNACION, RETORNO_SOPORTE, PRESTAMO, DEVOLUCION). Transaccional e idempotente. En prod: `node dist/scripts/pasar-nuevos-a-stock.js` dentro del contenedor backend. Se corrió tras el deploy del 18/11/2026: la vista previa listó 11 equipos para Stock (asignados a Soporte) y dejó afuera 5 NUEVO ya asignados a otras oficinas (series 1366, 1389, 2157, 2177, 2178), que se resuelven a mano desde la ficha con SALIDA o Pasar a stock.
 
@@ -371,6 +378,8 @@ Alta ──► STOCK (Nuevo, Listo) ──asignar──► Oficina (Activo) ◄�
   - `20261215000000_add_edificio` — tabla `edificio`, `seccion.edificio_id` (reemplaza a `ciudad_id`), columnas de edificio en `movimiento_ubicacion`. Crea un edificio "General" por ciudad con secciones y les pasa todas; no toca oficinas
 - v2.7.0:
   - `20261209000100_ensure_deposito_office` — crea la oficina "Depósito" (tipo `DEPOSITO`) sólo si no existe ninguna; si hay una llamada "Depósito"/"Deposito" con otro tipo, la marca. En producción no hace nada
+- v2.14.0:
+  - `20261229000000_para_deposito` — `equipo.para_deposito_desde` y `para_deposito_motivo`. Aditiva
 - v2.10.0:
   - `20261218000000_ticket_pendiente` — `historial.ticket_pendiente` (boolean, default false, con índice). Aditiva
 - Nota: estas migraciones usan `prisma db push` + resolve manual (no `migrate dev`) porque PostgreSQL no permite usar valores de enum nuevo en la misma transacción que los agrega
@@ -430,7 +439,7 @@ PROSEGUIT/
 │       ├── components/layout/         # Sidebar.tsx, Header.tsx, MainLayout.tsx, CommandPalette.tsx (Ctrl+K)
 │       ├── components/                # LocationCascadeSelect.tsx, TicketPicker.tsx, EditChanges.tsx, dashboard/ (widgets), locations/ (MergeOfficeDialog), supplies/ (modales + tabla de movimientos)
 │       ├── components/ui/             # DataTable.tsx (tabla + paginación reutilizable), StatusBadge.tsx, TypeBadge.tsx, ExportButton.tsx
-│       ├── pages/                     # 19 páginas (ver tabla arriba)
+│       ├── pages/                     # 20 páginas (ver tabla arriba)
 │       └── styles/                    # variables.css, reset.css, globals.css
 │
 └── packages/shared/src/

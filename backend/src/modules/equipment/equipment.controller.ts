@@ -263,6 +263,23 @@ export async function sendToDepositHandler(req: Request, res: Response) {
   res.json(await conRedmine(req, 'paseADeposito', (id) => equipmentService.sendToDeposit(id, req.body, req.user!.userId)));
 }
 
+export async function markForDepositHandler(req: Request, res: Response) {
+  res.json(await conRedmine(req, 'marcaDeposito', (id) => equipmentService.markForDeposit(id, req.body, req.user!.userId)));
+}
+
+export async function unmarkForDepositHandler(req: Request, res: Response) {
+  res.json(await equipmentService.unmarkForDeposit(Number(req.params.id), req.user!.userId));
+}
+
+export async function depositQueueHandler(_req: Request, res: Response) {
+  res.json(await equipmentService.listMarkedForDeposit());
+}
+
+/** Lleva los marcados al Depósito. No comenta en Redmine: ya se avisó al marcarlos. */
+export async function sendMarkedToDepositHandler(req: Request, res: Response) {
+  res.json(await equipmentService.sendMarkedToDeposit(req.body.ids, req.body.comentario, req.user!.userId));
+}
+
 export async function sendToStockHandler(req: Request, res: Response) {
   res.json(await conRedmine(req, 'paseAStock', (id) => equipmentService.sendToStock(id, req.body, req.user!.userId)));
 }

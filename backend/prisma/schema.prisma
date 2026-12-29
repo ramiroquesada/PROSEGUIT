@@ -201,6 +201,9 @@ model Equipo {
   reservadoPara     Oficina?         @relation("EquipoReservadoPara", fields: [reservadoParaId], references: [id], onDelete: SetNull)
   reservadoNota     String?          @map("reservado_nota") @db.VarChar(200)
   reservadoDesde    DateTime?        @map("reservado_desde")
+  /// Marcado para llevar al Depósito: sigue donde está hasta el traslado (se borra al llegar o al quitar la marca).
+  paraDepositoDesde  DateTime?       @map("para_deposito_desde")
+  paraDepositoMotivo String?         @map("para_deposito_motivo") @db.Text
   v1Id              Int?             @map("v1_id")
 
   historial         Historial[]

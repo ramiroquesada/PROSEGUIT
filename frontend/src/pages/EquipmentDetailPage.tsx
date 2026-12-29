@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useConfirm, useToast, errorMessage } from '../lib/feedback';
 import { Link, useParams, useNavigate } from 'react-router';
-import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useSendToDeposit, useStockReservation, useMaintenanceTickets } from '../hooks/useEquipment';
+import { useEquipmentDetail, useTransferEquipment, useSendToSupport, useExitEquipment, useSendToService, useReturnFromService, useUploadEquipmentImage, useDeleteEquipmentImage, useUpdateImageDescription, useSetStockStage, useSendToStock, useSendToDeposit, useDepositMark, useStockReservation, useMaintenanceTickets } from '../hooks/useEquipment';
 import type { AccionRedmine } from '../hooks/useEquipment';
 import type { Condicion } from '../lib/equipment-status';
 import { resolveEstado, STATUS_LABEL, STATUS_COLOR, STOCK_ETAPA_LABEL, CONDICION_LABEL, CONDICION_COLOR, CONDICION_OPTIONS, daysSince, getWarrantyStatus, getWarrantyDaysLeft } from '../lib/equipment-status';
@@ -12,18 +12,19 @@ import { useServiceProviders, useLoans, isLoanOverdue } from '../hooks/useLoans'
 import { useEquipmentLicenses, useCreateLicense, useDeleteLicense } from '../hooks/useLicenses';
 import { LICENSE_STATUS_LABEL, LICENSE_STATUS_COLOR } from '../lib/license-status';
 import { ACCION_LABEL, ACCION_COLOR } from '../lib/action-types';
-import { HandHelping, Undo2, ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket, Printer, Archive } from 'lucide-react';
+import { HandHelping, Undo2, ArrowRightLeft, Building2, RotateCcw, Pencil, ChevronLeft, LogOut, LogIn, Monitor, Camera, Trash2, X, Plus, Send, PackageCheck, PackageSearch, Boxes, Bookmark, Ticket, Printer, Archive, Truck } from 'lucide-react';
 import { findMaintenanceOffice } from '../lib/find-maintenance-office';
 import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
 import EditChanges from '../components/EditChanges';
 import { officePath } from '../lib/location-path';
+import ChangeTicketDialog from '../components/ChangeTicketDialog';
 import TicketPicker from '../components/TicketPicker';
 import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 // ── Tipos de modal de acción ───────────────────────────────────────────────
-type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock' | 'reservar' | 'deposito';
+type ActionType = 'salida' | 'entrada' | 'transfer' | 'service' | 'returnService' | 'asignar' | 'listo' | 'revisar' | 'stock' | 'reservar' | 'marcarDeposito' | 'deposito';
 
 interface ActionState {
   type: ActionType;
@@ -55,7 +56,7 @@ const INITIAL_ACTION: ActionState = {
 };
 
 /** Acciones que, con el equipo en Mantenimiento, heredan el ticket de la ENTRADA */
-const HEREDAN_TICKET: ActionType[] = ['salida', 'transfer', 'service', 'returnService', 'stock', 'deposito'];
+const HEREDAN_TICKET: ActionType[] = ['salida', 'transfer', 'service', 'returnService', 'stock', 'marcarDeposito', 'deposito'];
 const esTicketRedmine = (t: string | null | undefined): t is string => !!t && /^\d{1,9}$/.test(t);
 
 // ── Acciones disponibles por estado ───────────────────────────────────────
@@ -64,19 +65,19 @@ const ACCIONES_POR_ESTADO: Record<string, { type: ActionType; label: string; des
     { type: 'salida', label: 'SALIDA', desc: 'Enviar a su oficina asignada', variant: 'primary' },
     { type: 'transfer', label: 'Cambiar oficina asignada', desc: 'Definir adónde pertenece', variant: 'secondary' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
-    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
+    { type: 'marcarDeposito', label: 'Marcar para depósito', desc: 'En desuso, se lleva en el próximo viaje', variant: 'secondary' },
   ],
   ACTIVO: [
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
-    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
+    { type: 'marcarDeposito', label: 'Marcar para depósito', desc: 'En desuso, se lleva en el próximo viaje', variant: 'secondary' },
   ],
   EN_REPARACION: [
     { type: 'salida', label: 'SALIDA', desc: 'Enviar a su oficina asignada', variant: 'primary' },
     { type: 'transfer', label: 'Cambiar oficina asignada', desc: 'Elegir un nuevo destino', variant: 'secondary' },
     { type: 'stock', label: 'Pasar a stock', desc: 'Queda disponible para otra oficina', variant: 'secondary' },
     { type: 'service', label: 'Servicio Externo', desc: 'Enviar a reparación',   variant: 'warning' },
-    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
+    { type: 'marcarDeposito', label: 'Marcar para depósito', desc: 'En desuso, se lleva en el próximo viaje', variant: 'secondary' },
   ],
   EN_DEPOSITO: [
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
@@ -99,7 +100,15 @@ function accionesStock(etapa: string | null, reservado: boolean): AccionDef[] {
       ? { type: 'listo', label: 'Marcar como listo', desc: 'Ya se revisó, se puede entregar', variant: 'secondary' }
       : { type: 'revisar', label: 'Pasar a revisar', desc: 'Necesita revisión antes de entregar', variant: 'secondary' },
     { type: 'entrada', label: 'ENTRADA', desc: 'Ingreso temporal a Mantenimiento', variant: 'warning' },
-    { type: 'deposito', label: 'Mandar a depósito', desc: 'En desuso / descarte', variant: 'secondary' },
+    { type: 'marcarDeposito', label: 'Marcar para depósito', desc: 'En desuso, se lleva en el próximo viaje', variant: 'secondary' },
+  ];
+}
+
+// ── Acciones para equipos marcados para depósito ─────────────────────────
+function accionesMarcado(enMantenimiento: boolean): AccionDef[] {
+  return [
+    { type: 'deposito', label: 'Mandar ahora', desc: 'Llevar sólo este a Depósito', variant: 'secondary' },
+    ...(enMantenimiento ? [] : [{ type: 'entrada' as const, label: 'ENTRADA', desc: 'Traerlo a Mantenimiento', variant: 'warning' }]),
   ];
 }
 
@@ -115,7 +124,8 @@ const ACCION_ICON: Record<ActionType, React.ComponentType<{ size?: number }>> = 
   revisar:       PackageSearch,
   stock:         Boxes,
   reservar:      Bookmark,
-  deposito:      Archive,
+  marcarDeposito: Archive,
+  deposito:      Truck,
 };
 
 // ── Títulos y descripciones de modal ──────────────────────────────────────
@@ -150,6 +160,13 @@ const MODAL_CONFIG: Record<ActionType, { title: string; motiLabel: string; place
     confirmLabel: 'Pasar a revisar',
     confirmVariant: 'warning',
     motivoOptional: true,
+  },
+  marcarDeposito: {
+    title: 'Marcar para depósito',
+    motiLabel: 'Motivo *',
+    placeholder: 'Ej: Placa madre quemada, no conviene repararlo',
+    confirmLabel: 'Marcar para depósito',
+    confirmVariant: 'primary',
   },
   deposito: {
     title: 'Mandar a depósito',
@@ -280,6 +297,7 @@ export default function EquipmentDetailPage() {
   const stockStageMutation = useSetStockStage();
   const sendToStockMutation = useSendToStock();
   const sendToDepositMutation = useSendToDeposit();
+  const depositMarkMutation = useDepositMark();
   const reservationMutation = useStockReservation();
   const uploadImageMutation = useUploadEquipmentImage();
   const deleteImageMutation = useDeleteEquipmentImage();
@@ -290,6 +308,7 @@ export default function EquipmentDetailPage() {
 
   const [action, setAction] = useState<ActionState | null>(null);
   const [actionError, setActionError] = useState('');
+  const [cambioTicketId, setCambioTicketId] = useState<number | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [uploadDesc, setUploadDesc] = useState('');
   const [licenseModal, setLicenseModal] = useState(false);
@@ -380,7 +399,7 @@ export default function EquipmentDetailPage() {
     // Al marcar listo se confirma la condición: se sugiere la actual o Bueno.
     const condicion = type === 'listo'
       ? (equipo?.condicion ?? 'BUENO')
-      : type === 'stock' || type === 'deposito' ? (equipo?.condicion ?? '') : '';
+      : type === 'stock' || type === 'deposito' || type === 'marcarDeposito' ? (equipo?.condicion ?? '') : '';
     // Asignar o cambiar la reserva arranca con la oficina reservada, si hay.
     const reserva = (type === 'asignar' || type === 'reservar') && equipo?.reservadoPara
       ? {
@@ -390,7 +409,8 @@ export default function EquipmentDetailPage() {
         oficinaId: String(equipo.reservadoPara.id),
       }
       : {};
-    const motivo = type === 'reservar' ? (equipo?.reservadoNota ?? '') : '';
+    const motivo = type === 'reservar' ? (equipo?.reservadoNota ?? '')
+      : type === 'deposito' ? (equipo?.paraDepositoMotivo ?? '') : '';
     setAction({ ...INITIAL_ACTION, type, condicion, motivo, ...reserva });
     setActionError('');
   }
@@ -407,6 +427,20 @@ export default function EquipmentDetailPage() {
       toast.success('Reserva liberada');
     } catch (err) {
       toast.error(errorMessage(err, 'No se pudo liberar la reserva'));
+    }
+  }
+
+  async function handleUnmarkDeposit() {
+    if (!(await confirm({
+      title: 'Quitar la marca para depósito',
+      message: 'El equipo sigue donde está y sale de la lista del próximo viaje.',
+      confirmLabel: 'Quitar marca',
+    }))) return;
+    try {
+      await depositMarkMutation.mutateAsync({ id: equipoId, marcar: false });
+      toast.success('Ya no está marcado para depósito');
+    } catch (err) {
+      toast.error(errorMessage(err, 'No se pudo quitar la marca'));
     }
   }
 
@@ -473,6 +507,14 @@ export default function EquipmentDetailPage() {
             ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
           });
           break;
+        case 'marcarDeposito':
+          res = await depositMarkMutation.mutateAsync({
+            ...base,
+            marcar: true,
+            ...(action.condicion ? { condicion: action.condicion as Condicion } : {}),
+          });
+          toast.success('Marcado para depósito');
+          break;
         case 'deposito':
           res = await sendToDepositMutation.mutateAsync({
             ...base,
@@ -537,6 +579,8 @@ export default function EquipmentDetailPage() {
     && equipo.estado !== 'PRESTADO' && equipo.estado !== 'EN_SERVICIO_EXTERNO';
   const accionesDisponibles = !equipo
     ? []
+    : equipo.paraDepositoDesde
+      ? accionesMarcado(equipo.oficina.tipo === 'MANTENIMIENTO')
     : enStock
       ? accionesStock(equipo.stockEtapa, Boolean(equipo.reservadoPara))
       : (ACCIONES_POR_ESTADO[estadoReal] ?? []);
@@ -589,7 +633,7 @@ export default function EquipmentDetailPage() {
   const prestamoActivo = prestamoActivoData?.data[0];
   // Se presta lo que está en una oficina o en Stock (el backend valida lo mismo)
   const puedePrestar = !!equipo && equipo.estado !== 'PRESTADO' && equipo.estado !== 'EN_SERVICIO_EXTERNO'
-    && ['OFICINA', 'SOPORTE', 'STOCK'].includes(equipo.oficina.tipo);
+    && !equipo.paraDepositoDesde && ['OFICINA', 'SOPORTE', 'STOCK'].includes(equipo.oficina.tipo);
   const prestamosActivos = totalPrestamos - (historial?.filter(h => h.accion === 'DEVOLUCION').length ?? 0);
 
   if (isLoading) return <div className={styles.loading}>Cargando equipo...</div>;
@@ -600,6 +644,7 @@ export default function EquipmentDetailPage() {
     </div>
   );
 
+  const cambioTicket = historial?.find((h) => h.id === cambioTicketId);
   const cfg = action ? MODAL_CONFIG[action.type] : null;
   // El modelo cargado a mano manda; si no hay, se usa el nombre de la plantilla
   const modeloMostrado = equipo.modelo?.trim() || equipo.template?.nombre || '';
@@ -638,6 +683,7 @@ export default function EquipmentDetailPage() {
             <span className={styles.heroBadge} data-color={STATUS_COLOR[estadoReal] || 'neutral'}>
               {STATUS_LABEL[estadoReal] || estadoReal}
             </span>
+            {equipo.paraDepositoDesde && <span className={styles.heroBadge} data-color="warning">Para depósito</span>}
             <Link to={`/equipos/${id}/hoja`} className={styles.sheetBtn} title="Hoja de entrega imprimible">
               <Printer size={14} />
               Hoja de entrega
@@ -872,12 +918,24 @@ export default function EquipmentDetailPage() {
         </div>
 
         {/* Notices */}
-        {enStock && (
+        {enStock && !equipo.paraDepositoDesde && (
           <div className={styles.nuevoNotice}>
             Equipo en <strong>Stock</strong>{' '}
             ({STOCK_ETAPA_LABEL[equipo.stockEtapa ?? 'LISTO']}
             {diasEnStock !== null && ` · ${diasEnStock === 0 ? 'ingresó hoy' : `hace ${diasEnStock} día${diasEnStock === 1 ? '' : 's'}`}`}).
             {' '}Usá <strong>Asignar</strong> para entregarlo a una oficina.
+          </div>
+        )}
+        {equipo.paraDepositoDesde && (
+          <div className={styles.reservaNotice}>
+            <Archive size={15} />
+            <span>
+              <strong>Marcado para depósito</strong> desde el {new Date(equipo.paraDepositoDesde).toLocaleDateString('es-UY')}
+              {equipo.paraDepositoMotivo && <> · {equipo.paraDepositoMotivo}</>}. Sigue en {equipo.oficina.nombre} hasta que se lleve desde <Link to="/deposito">Depósito</Link>.
+            </span>
+            <button type="button" className={styles.reservaRelease} onClick={handleUnmarkDeposit} disabled={depositMarkMutation.isPending}>
+              Quitar marca
+            </button>
           </div>
         )}
         {enStock && equipo.reservadoPara && (
@@ -893,7 +951,7 @@ export default function EquipmentDetailPage() {
             </button>
           </div>
         )}
-        {estadoReal === 'NUEVO' && !enStock && (
+        {estadoReal === 'NUEVO' && !enStock && !equipo.paraDepositoDesde && (
           <div className={styles.nuevoNotice}>
             Equipo nuevo en Mantenimiento. La <strong>SALIDA</strong> lo enviará a su oficina asignada.
           </div>
@@ -1010,7 +1068,14 @@ export default function EquipmentDetailPage() {
                       <p className={styles.timelineMotivo}>{entry.motivo}</p>
                       {entry.comentario && <p className={styles.timelineComentario}>{entry.comentario}</p>}
                       {entry.ticket && (
-                        <span className={styles.timelineTicket}><Ticket size={11} /> Ticket {entry.ticket}</span>
+                        <span className={styles.timelineTicketRow}>
+                          <span className={styles.timelineTicket}><Ticket size={11} /> Ticket {entry.ticket}</span>
+                          {entry.accion === 'ENVIO_SOPORTE' && (
+                            <button type="button" className={styles.timelineTicketBtn} onClick={() => setCambioTicketId(entry.id)}>
+                              Cambiar ticket
+                            </button>
+                          )}
+                        </span>
                       )}
                       {!entry.ticket && entry.ticketPendiente && (
                         <span className={styles.timelineTicketRow}>
@@ -1029,6 +1094,11 @@ export default function EquipmentDetailPage() {
                               )}
                             >
                               {redmineTicketMutation.isPending && redmineTicketMutation.variables?.historialId === entry.id ? 'Creando…' : 'Crear ticket ahora'}
+                            </button>
+                          )}
+                          {entry.accion === 'ENVIO_SOPORTE' && (
+                            <button type="button" className={styles.timelineTicketBtn} onClick={() => setCambioTicketId(entry.id)}>
+                              Ya tiene ticket
                             </button>
                           )}
                         </span>
@@ -1057,6 +1127,10 @@ export default function EquipmentDetailPage() {
           </div>
         </div>
       </div>
+
+      {cambioTicket && (
+        <ChangeTicketDialog entrada={cambioTicket} enCurso={cambioTicket.id === llegada?.id} onClose={() => setCambioTicketId(null)} />
+      )}
 
       {/* ── Modal de acción ──────────────────────────────────────────────── */}
       {action && cfg && (
@@ -1171,6 +1245,12 @@ export default function EquipmentDetailPage() {
                 </div>
               )}
 
+              {action.type === 'marcarDeposito' && (
+                <div className={styles.entradaInfo}>
+                  El equipo <strong>no se mueve</strong>: queda en <strong>{equipo.oficina.nombre}</strong>, en la lista del próximo viaje. Pasa a Depósito cuando se llevan todos.
+                </div>
+              )}
+
               {action.type === 'deposito' && (
                 <div className={styles.entradaInfo}>
                   El equipo pasará al <strong>Depósito</strong> (en desuso / descarte) y dejará de pertenecer a <strong>{equipo.oficinaAsignada.nombre}</strong>.
@@ -1178,7 +1258,7 @@ export default function EquipmentDetailPage() {
                 </div>
               )}
 
-              {(action.type === 'stock' || action.type === 'listo' || action.type === 'deposito') && (
+              {(action.type === 'stock' || action.type === 'listo' || action.type === 'deposito' || action.type === 'marcarDeposito') && (
                 <div className={styles.field}>
                   <label className={styles.label}>Condición{action.type !== 'listo' ? ' (si ya la sabés)' : ''}</label>
                   <select name="condicion" value={action.condicion} onChange={handleActionChange} className={styles.select}>

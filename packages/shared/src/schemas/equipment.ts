@@ -112,6 +112,24 @@ export const sendToStockSchema = z.object({
 /** Mandar a Depósito (descarte / en desuso): mismos datos que pasar a stock */
 export const sendToDepositSchema = sendToStockSchema;
 
+/** Cambiar el ticket de una ENTRADA ya registrada (p. ej. quedó en un duplicado que se rechazó) */
+export const changeTicketSchema = z.object({
+  ticket: z.string().trim().min(1, 'Ingresá el número de ticket').max(50, 'El ticket admite hasta 50 caracteres'),
+  comentario: z.string().trim().max(500, 'El comentario admite hasta 500 caracteres').optional(),
+  comentarRedmine: z.boolean().optional(),
+});
+
+/** Marcar para depósito: el equipo no se mueve hasta que se llevan todos juntos */
+export const markForDepositSchema = sendToStockSchema.extend({
+  motivo: z.string().trim().min(1, 'El motivo es obligatorio'),
+});
+
+/** Llevar al Depósito los equipos marcados que se eligieron */
+export const sendMarkedToDepositSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1, 'Elegí al menos un equipo').max(500, 'Hasta 500 equipos por vez'),
+  comentario: z.string().trim().max(500, 'El comentario admite hasta 500 caracteres').optional(),
+});
+
 /**
  * Texto opcional que en edición se puede borrar: `null` o "" (o sólo espacios)
  * se guardan como null; `undefined` significa "no tocar".

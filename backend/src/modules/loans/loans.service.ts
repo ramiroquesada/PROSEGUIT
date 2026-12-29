@@ -108,6 +108,9 @@ export async function createLoan(data: {
     if (equipo.oficina.tipo === 'DEPOSITO') {
       throw new AppError(400, 'El equipo está en el Depósito y no se puede prestar');
     }
+    if (equipo.paraDepositoDesde) {
+      throw new AppError(400, 'El equipo está marcado para depósito y no se puede prestar');
+    }
 
     // Antes una oficina inexistente terminaba en un 500 por la clave foránea
     const destino = await tx.oficina.findUnique({

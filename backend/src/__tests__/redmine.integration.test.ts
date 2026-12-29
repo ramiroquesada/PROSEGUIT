@@ -259,6 +259,79 @@ describe('Redmine — comentarios en el ticket de la ENTRADA', () => {
   });
 });
 
+describe('Cambiar el ticket de una ENTRADA', () => {
+  const auth = () => ({ Authorization: `Bearer ${adminToken}` });
+  const post = (id: number, accion: string, body: object) => api.post(`/api/v1/equipment/${id}/${accion}`).set(auth()).send(body);
+  const cambiar = (historialId: number, body: object) => api.patch(`/api/v1/history/${historialId}/ticket`).set(auth()).send(body);
+  type Registro = { id: number; accion: string; motivo: string; ticket: string | null; ticketPendiente: boolean };
+  const historial = async (id: number) => (await api.get(`/api/v1/history/equipment/${id}`).set(auth())).body as Registro[];
+  const entradaDe = async (id: number) => (await historial(id)).filter((h) => h.accion === 'ENVIO_SOPORTE').sort((a, b) => b.id - a.id)[0];
+
+  it('pasa la ENTRADA, lo heredado y el reemplazo al ticket nuevo, sin tocar el viejo', async () => {
+    const roto = await crearEquipo('Equipo Test Cambio Ticket');
+    await post(roto.id, 'transfer', { oficinaDestinoId: oficinaId, motivo: 'Entrega' });
+    await post(roto.id, 'send-to-support', { motivo: 'No anda', comentario: 'Hace ruido', ticket: '5001' });
+    await post(roto.id, 'deposit-mark', { motivo: 'Viejo' });
+    const nuevo = await crearEquipo('Equipo Test Cambio Ticket Reemplazo');
+    await post(nuevo.id, 'transfer', { oficinaDestinoId: oficinaId, motivo: 'Reemplazo', ticket: '5001', reemplazaEquipoId: roto.id });
+
+    redmine.updateIssue.mockClear();
+    const entrada = await entradaDe(roto.id);
+    const res = await cambiar(entrada.id, { ticket: '5002', comentario: 'El 5001 era duplicado', comentarRedmine: true });
+    expect(res.status).toBe(200);
+    expect(res.body.redmineComentario).toEqual({ ticket: '5002', ok: true });
+    expect(redmine.updateIssue.mock.calls.map((c) => c[0])).toEqual([5002]);
+    // Repite en el ticket nuevo lo que se había comentado en el anterior
+    const { notes } = ultimaNota()!;
+    expect(notes).toMatch(/ENTRADA a Mantenimiento: No anda[^]*Comentario: Hace ruido[^]*Marcado para depósito: Viejo/);
+
+    for (const id of [roto.id, nuevo.id]) {
+      const registros = await historial(id);
+      expect(registros.some((h) => h.ticket === '5001')).toBe(false);
+      expect(registros).toContainEqual(expect.objectContaining({ accion: 'EDICION', motivo: 'Ticket cambiado: 5001 → 5002' }));
+    }
+
+    // Lo que viene después hereda el nuevo
+    const deposito = await post(roto.id, 'send-to-deposit', { motivo: 'Descarte', comentarRedmine: true });
+    expect(deposito.body.redmineComentario).toMatchObject({ ticket: '5002' });
+  });
+
+  it('la SALIDA hereda el nuevo, y una ENTRADA anterior se corrige sin afectar la siguiente ni comentar', async () => {
+    const { id } = await crearEquipo('Equipo Test Cambio Ticket Vieja');
+    await post(id, 'send-to-support', { motivo: 'Uno', ticket: '6001' });
+    const vieja = await entradaDe(id);
+    await cambiar(vieja.id, { ticket: '6002' });
+    expect((await post(id, 'exit', { motivo: 'Listo' })).status).toBe(200);
+    expect((await historial(id)).find((h) => h.motivo === 'Listo')?.ticket).toBe('6002');
+
+    await post(id, 'send-to-support', { motivo: 'Dos', ticket: '6002' });
+    const res = await cambiar(vieja.id, { ticket: '6003', comentarRedmine: true });
+    expect(res.body.redmineComentario).toBeNull();
+    expect((await entradaDe(id)).ticket).toBe('6002');
+    expect((await historial(id)).find((h) => h.motivo === 'Listo')?.ticket).toBe('6003');
+  });
+
+  it('una ENTRADA pendiente se puede vincular a un ticket existente y deja de esperar', async () => {
+    const { id } = await crearEquipo('Equipo Test Cambio Ticket Pendiente');
+    redmine.caido = true;
+    await post(id, 'send-to-support', { motivo: 'X', sinTicket: true });
+    redmine.caido = false;
+    const entrada = await entradaDe(id);
+    expect((await cambiar(entrada.id, { ticket: '7001' })).status).toBe(200);
+    expect(await entradaDe(id)).toMatchObject({ ticket: '7001', ticketPendiente: false });
+  });
+
+  it('rechaza un ticket inexistente, vacío, el mismo, u otra acción que no sea ENTRADA', async () => {
+    const { id } = await crearEquipo('Equipo Test Cambio Ticket Errores');
+    await post(id, 'send-to-support', { motivo: 'X', ticket: '8001' });
+    const entrada = await entradaDe(id);
+    for (const ticket of ['99999', ' ', '8001']) expect((await cambiar(entrada.id, { ticket })).status).toBe(400);
+    const alta = (await historial(id)).find((h) => h.accion === 'CREACION')!;
+    expect((await cambiar(alta.id, { ticket: '8002' })).status).toBe(400);
+    expect((await cambiar(99_999_999, { ticket: '8002' })).status).toBe(404);
+  });
+});
+
 describe('Alta de un equipo que vino a reparar', () => {
   async function alta(reparacion: Record<string, unknown>) {
     const seriesRes = await api.get('/api/v1/equipment/next-serie').set('Authorization', `Bearer ${adminToken}`);

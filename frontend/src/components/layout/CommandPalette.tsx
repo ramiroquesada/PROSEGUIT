@@ -38,6 +38,7 @@ const PAGINAS: { to: string; titulo: string; claves: string; adminOnly?: boolean
   { to: '/equipos/nuevo', titulo: 'Nuevo equipo', claves: 'alta crear agregar' },
   { to: '/equipos/lote', titulo: 'Carga masiva de equipos', claves: 'lote varios alta' },
   { to: '/stock', titulo: 'Stock', claves: 'disponibles' },
+  { to: '/deposito', titulo: 'Depósito', claves: 'marcados llevar descarte desuso' },
   { to: '/insumos', titulo: 'Insumos', claves: 'cables pilas perifericos' },
   { to: '/ubicaciones', titulo: 'Ubicaciones', claves: 'oficinas ciudades edificios secciones' },
   { to: '/prestamos', titulo: 'Préstamos', claves: 'prestar devolucion' },

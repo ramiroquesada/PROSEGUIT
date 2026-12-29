@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api-client';
+import type { AccionRedmine } from './useEquipment';
 
 interface HistorialEntry {
   id: number;
@@ -87,6 +88,20 @@ export function useRecentRedmineTickets(enabled: boolean) {
     enabled,
     staleTime: 0,
     retry: false,
+  });
+}
+
+/** Cambia el ticket de una ENTRADA ya registrada (y de lo que lo heredó) */
+export function useChangeTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ historialId, ...data }: { historialId: number; ticket: string; comentario?: string; comentarRedmine?: boolean }) =>
+      api.patch<AccionRedmine & { ticket: string }>(`/history/${historialId}/ticket`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['history'] });
+      qc.invalidateQueries({ queryKey: ['equipment'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
   });
 }
 

@@ -147,6 +147,9 @@ interface Equipment {
   reservadoPara: { id: number; nombre: string; seccion: { id: number; nombre: string; edificioId: number; edificio: { ciudadId: number } } } | null;
   reservadoNota: string | null;
   reservadoDesde: string | null;
+  /** Marcado para llevar al Depósito: sigue donde está hasta el traslado */
+  paraDepositoDesde: string | null;
+  paraDepositoMotivo: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -215,6 +218,60 @@ export function useSendToStock() {
     onSuccess: (_data, { id }) => {
       qc.invalidateQueries({ queryKey: ['equipment'] });
       qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+export interface DepositQueueItem {
+  id: number;
+  serie: number;
+  modelo: string | null;
+  condicion: Condicion | null;
+  paraDepositoDesde: string;
+  paraDepositoMotivo: string | null;
+  tipoEquipo: { id: number; nombre: string };
+  template: { nombre: string } | null;
+  oficina: { id: number; nombre: string; tipo: OfficeType };
+  oficinaAsignada: { id: number; nombre: string; tipo: OfficeType };
+}
+
+/** Equipos marcados para depósito que todavía no se llevaron. */
+export function useDepositQueue() {
+  return useQuery({
+    queryKey: ['equipment', 'deposit-queue'],
+    queryFn: () => api.get<DepositQueueItem[]>('/equipment/deposit-queue'),
+    staleTime: 30_000,
+  });
+}
+
+/** Marca un equipo para depósito, o le quita la marca (`marcar: false`). */
+export function useDepositMark() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: number } & (
+      | { marcar: false }
+      | { marcar: true; motivo: string; comentario?: string; ticket?: string; condicion?: Condicion; comentarRedmine?: boolean }
+    )) => (data.marcar
+      ? api.post<AccionRedmine>(`/equipment/${id}/deposit-mark`, data)
+      : api.delete<AccionRedmine>(`/equipment/${id}/deposit-mark`)),
+    onSuccess: (_data, { id }) => {
+      qc.invalidateQueries({ queryKey: ['equipment'] });
+      qc.invalidateQueries({ queryKey: ['history', 'equipment', id] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+/** Día del traslado: pasa los marcados elegidos al Depósito. */
+export function useSendMarkedToDeposit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { ids: number[]; comentario?: string }) =>
+      api.post<{ enviados: number[]; omitidos: { id: number; error: string }[] }>('/equipment/deposit-queue/send', data),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['equipment'] });
+      qc.invalidateQueries({ queryKey: ['history'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });

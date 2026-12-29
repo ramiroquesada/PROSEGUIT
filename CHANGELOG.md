@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.14.0] - 2026-12-29
+
+### Agregado
+
+- **Cambiar el ticket de una ENTRADA**: en el historial de la ficha, "Cambiar ticket" lo corrige después de registrada (por ejemplo, si quedó en un duplicado que se rechazó). Lo que venga después usa el nuevo, y también se corrige lo que ya lo había heredado, incluida la entrega del equipo de reemplazo. En el ticket nuevo se deja un comentario que repite lo registrado desde la ENTRADA; el viejo no se toca. Una ENTRADA con ticket pendiente se puede vincular a uno existente con "Ya tiene ticket".
+- **Marcar para depósito**: en la ficha, "Marcar para depósito" reemplaza a "Mandar a depósito". El equipo no se mueve: queda donde está, con la marca a la vista, hasta el día que se llevan todos juntos. Así, en Depósito figura sólo lo que ya está allá.
+- **Página Depósito**: lista de los marcados (dónde están, motivo, hace cuánto) y un botón para llevarlos todos de una vez. Se puede destildar alguno si no entró en el viaje.
+- Un equipo marcado no se puede asignar, prestar, reservar ni dar SALIDA hasta quitarle la marca, y no cuenta como disponible en Stock. Desde la ficha se puede quitar la marca o mandar sólo ese equipo.
+- El comentario en el ticket de Redmine se deja al marcar, no al llevar.
+
 ## [2.13.0] - 2026-12-29
 
 ### Agregado

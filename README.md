@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.13.0
+# PROSEGUIT v2.14.0
 
 **Sistema de Gestión de Inventario IT**
 
@@ -137,7 +137,7 @@
 | **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
 | **Logging** | Pino + request-id | 10.x |
-| **Tests** | Vitest (307 unitarios, 65 de integración) | 4.x |
+| **Tests** | Vitest (312 unitarios, 73 de integración) | 4.x |
 | **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`
@@ -311,7 +311,7 @@ Todo requiere `Authorization: Bearer <accessToken>` salvo `POST /auth/login`, `P
 | **Salud** | `GET /health` → `{status, version, timestamp, uptime, db}` |
 | **Auth** | `POST /auth/login` `{ficha, password}` · `POST /auth/refresh` · `POST /auth/logout` |
 | **Equipos** | `GET /equipment` (filtros + `search`) · `GET /equipment/:id` · `POST /equipment` · `PUT /equipment/:id` · `GET /equipment/export` |
-| **Acciones** | `POST /equipment/:id/` `transfer` · `send-to-support` · `exit` · `send-to-stock` · `send-to-deposit` · `send-to-service` · `return-from-service` |
+| **Acciones** | `POST /equipment/:id/` `transfer` · `send-to-support` · `exit` · `send-to-stock` · `send-to-deposit` · `deposit-mark` · `send-to-service` · `return-from-service` |
 | **Stock** | `GET /equipment/stock` · `GET /equipment/stock/export` · `PATCH /equipment/:id/stock-stage` · `PATCH /equipment/:id/stock-reservation` |
 | **Fotos** | `POST /equipment/:id/images` · `PATCH/DELETE /equipment/:id/images/:imageId` |
 | **Auxiliares** | `GET /equipment/types` · `GET /equipment/next-serie` |

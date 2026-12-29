@@ -45,17 +45,19 @@ export async function getStats() {
         oficina: { tipo: 'STOCK' },
       },
     }),
-    // Todo lo que está físicamente en Stock y disponible (nuevos incluidos).
+    // Todo lo que está físicamente en Stock y disponible (nuevos incluidos), sin lo marcado para depósito.
     prisma.equipo.count({
       where: {
         estado: { notIn: ['PRESTADO', 'EN_SERVICIO_EXTERNO'] },
         oficina: { tipo: 'STOCK' },
+        paraDepositoDesde: null,
       },
     }),
     prisma.equipo.count({
       where: {
         estado: { notIn: ['PRESTADO', 'EN_SERVICIO_EXTERNO'] },
         oficina: { tipo: 'STOCK' },
+        paraDepositoDesde: null,
         stockEtapa: 'A_REVISAR',
       },
     }),

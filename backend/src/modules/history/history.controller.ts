@@ -7,6 +7,7 @@ import { ACCION_LABEL } from '../../utils/export-labels.js';
 import { parseDayRange } from '../../utils/day-range.js';
 import { enumValue, nonEmptyString, positiveInt } from '../../utils/query-params.js';
 import { AppError } from '../../middleware/error-handler.js';
+import { changeEntradaTicket } from './change-ticket.service.js';
 import { createTicketForHistory, isRedmineEnabled, listRecentTickets } from '../redmine/redmine.service.js';
 
 function historyFilters(req: Request) {
@@ -55,6 +56,13 @@ export async function redmineStatusHandler(_req: Request, res: Response) {
 /** Últimos tickets de Redmine, para elegir el de una ENTRADA */
 export async function recentRedmineTicketsHandler(_req: Request, res: Response) {
   res.json(await listRecentTickets());
+}
+
+/** Cambia el ticket de una ENTRADA ya registrada */
+export async function changeTicketHandler(req: Request, res: Response) {
+  const historialId = positiveInt(req.params.id);
+  if (!historialId) throw new AppError(400, 'Registro inválido');
+  res.json(await changeEntradaTicket(historialId, req.body, req.user!.userId));
 }
 
 /** Crea ahora el ticket de Redmine de un registro que quedó pendiente */

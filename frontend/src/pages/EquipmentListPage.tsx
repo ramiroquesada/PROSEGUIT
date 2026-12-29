@@ -380,6 +380,7 @@ export default function EquipmentListPage() {
                         <span className={styles.badge} data-color={STATUS_COLOR[est] || 'neutral'}>
                           {STATUS_LABEL[est] || est}
                         </span>
+                        {eq.paraDepositoDesde && <span className={styles.paraDeposito}>Para depósito</span>}
                       </td>
                     </tr>
                   );

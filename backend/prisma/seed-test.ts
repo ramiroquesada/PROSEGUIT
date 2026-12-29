@@ -31,6 +31,9 @@ async function main() {
     prisma.oficina.create({
       data: { nombre: 'Stock disponible', tipo: 'STOCK', seccionId: seccion.id },
     }),
+    prisma.oficina.create({
+      data: { nombre: 'Depósito', tipo: 'DEPOSITO', seccionId: seccion.id },
+    }),
   ]);
 
   await Promise.all([

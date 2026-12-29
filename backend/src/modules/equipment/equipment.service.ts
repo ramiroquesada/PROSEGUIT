@@ -70,6 +70,15 @@ async function getDepositOffice(db: Db = prisma) {
   return oficina;
 }
 
+/** Marcado para depósito: antes de darle otro destino hay que quitarle la marca. */
+function rechazarSiVaADeposito(equipo: { paraDepositoDesde: Date | null }) {
+  if (equipo.paraDepositoDesde) {
+    throw new AppError(400, 'El equipo está marcado para depósito: quitale la marca primero');
+  }
+}
+
+const SIN_MARCA_DEPOSITO = { paraDepositoDesde: null, paraDepositoMotivo: null };
+
 /** Campos de stock al entrar físicamente a la oficina de Stock. */
 function entradaAStock(etapa: EtapaStock) {
   return { stockEtapa: etapa, stockDesde: new Date() };
@@ -487,6 +496,7 @@ export async function transferEquipment(id: number, data: {
       include: { oficina: true },
     });
     if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    rechazarSiVaADeposito(equipo);
 
     if (equipo.oficina.tipo === 'STOCK') {
       return assignFromStock(equipo, data, usuarioId, db);
@@ -750,6 +760,7 @@ export async function exitEquipment(id: number, data: {
     if (!equipo) throw new AppError(404, 'Equipo no encontrado');
     if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
     if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    rechazarSiVaADeposito(equipo);
     if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
       throw new AppError(400, 'Sólo se puede dar SALIDA a un equipo que está en Mantenimiento');
     }
@@ -818,6 +829,7 @@ export async function sendToService(id: number, data: {
     // se podía enviar dos veces y quedaban dos envíos abiertos.
     if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo ya está en servicio externo');
     if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    rechazarSiVaADeposito(equipo);
     if (equipo.oficina.tipo !== 'MANTENIMIENTO') {
       throw new AppError(400, 'El equipo debe recibir ENTRADA antes de enviarlo a servicio externo');
     }
@@ -935,6 +947,7 @@ export async function sendToStock(id: number, data: {
     if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
     if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
     if (equipo.oficina.tipo === 'STOCK') throw new AppError(400, 'El equipo ya está en Stock');
+    rechazarSiVaADeposito(equipo);
 
     const stock = await getStockOffice(db);
     const esNuevo = await sigueSiendoNuevo(equipo, db);
@@ -978,9 +991,12 @@ export async function sendToStock(id: number, data: {
  * Pase directo a Depósito (descarte / en desuso) desde una oficina, Mantenimiento
  * o Stock, sin pasar por ENTRADA → cambiar asignada → SALIDA. El equipo queda
  * físicamente en Depósito y le pertenece. Se recupera con "Pasar a stock".
+ *
+ * Sin `motivo` es el traslado de un equipo marcado: usa el motivo de la marca y
+ * falla si mientras tanto se la quitaron.
  */
 export async function sendToDeposit(id: number, data: {
-  motivo: string;
+  motivo?: string;
   comentario?: string;
   ticket?: string;
   condicion?: CondicionEquipo;
@@ -994,8 +1010,10 @@ export async function sendToDeposit(id: number, data: {
     if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
     if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
     if (equipo.oficina.tipo === 'DEPOSITO') throw new AppError(400, 'El equipo ya está en el Depósito');
+    if (!data.motivo && !equipo.paraDepositoDesde) throw new AppError(400, 'El equipo ya no está marcado para depósito');
 
     const deposito = await getDepositOffice(db);
+    const ticketMarca = equipo.paraDepositoDesde ? await ticketDeMarcaDeposito(id, db) : null;
 
     return db.equipo.update({
       where: { id },
@@ -1005,6 +1023,7 @@ export async function sendToDeposit(id: number, data: {
         // Explícito: un NUEVO se lee directo de la base y si no seguiría figurando como nuevo
         estado: EstadoEquipo.EN_DEPOSITO,
         ...SALIDA_DE_STOCK,
+        ...SIN_MARCA_DEPOSITO,
         ...(data.condicion ? { condicion: data.condicion } : {}),
         historial: {
           create: {
@@ -1012,11 +1031,12 @@ export async function sendToDeposit(id: number, data: {
             oficinaOrigenId: equipo.oficinaId,
             oficinaDestinoId: deposito.id,
             usuarioId,
-            motivo: data.motivo,
+            motivo: data.motivo || equipo.paraDepositoMotivo || 'Marcado para depósito',
             comentario: data.comentario,
-            ticket: data.ticket || (equipo.oficina.tipo === 'MANTENIMIENTO' ? await ticketDeEntradaActual(equipo, db) : null),
+            ticket: data.ticket || ticketMarca || (equipo.oficina.tipo === 'MANTENIMIENTO' ? await ticketDeEntradaActual(equipo, db) : null),
             metadata: {
               paseADeposito: true,
+              ...(equipo.paraDepositoDesde ? { marcadoDesde: equipo.paraDepositoDesde.toISOString() } : {}),
               estadoAnterior: equipo.estado,
               oficinaAsignadaAnteriorId: equipo.oficinaAsignadaId,
               ...(data.condicion ? { condicion: data.condicion } : {}),
@@ -1033,15 +1053,135 @@ export async function sendToDeposit(id: number, data: {
   });
 }
 
+/** Ticket con el que se marcó el equipo para depósito (el último marcado). */
+async function ticketDeMarcaDeposito(equipoId: number, db: Db) {
+  const marca = await db.historial.findFirst({
+    where: { equipoId, accion: 'CAMBIO_ESTADO', metadata: { path: ['paraDeposito'], equals: true } },
+    orderBy: { id: 'desc' },
+    select: { ticket: true },
+  });
+  return marca?.ticket ?? null;
+}
+
+/**
+ * Marca un equipo para llevarlo al Depósito. No se mueve ni cambia de estado:
+ * espera donde está hasta el traslado (`sendMarkedToDeposit`). Si estaba en
+ * Stock deja de contar como disponible y pierde la reserva.
+ */
+export async function markForDeposit(id: number, data: {
+  motivo: string;
+  comentario?: string;
+  ticket?: string;
+  condicion?: CondicionEquipo;
+}, usuarioId: number) {
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({ where: { id }, include: { oficina: true } });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (equipo.estado === 'PRESTADO') throw new AppError(400, 'El equipo está prestado');
+    if (equipo.estado === 'EN_SERVICIO_EXTERNO') throw new AppError(400, 'El equipo está en servicio externo');
+    if (equipo.oficina.tipo === 'DEPOSITO') throw new AppError(400, 'El equipo ya está en el Depósito');
+    if (equipo.paraDepositoDesde) throw new AppError(400, 'El equipo ya está marcado para depósito');
+
+    return db.equipo.update({
+      where: { id },
+      data: {
+        paraDepositoDesde: new Date(),
+        paraDepositoMotivo: data.motivo,
+        reservadoParaId: null,
+        reservadoNota: null,
+        reservadoDesde: null,
+        ...(data.condicion ? { condicion: data.condicion } : {}),
+        historial: {
+          create: {
+            // Sin oficina destino: no es una llegada (ver ticketDeEntradaActual)
+            accion: 'CAMBIO_ESTADO',
+            usuarioId,
+            motivo: `Marcado para depósito: ${data.motivo}`,
+            comentario: data.comentario,
+            ticket: data.ticket || (equipo.oficina.tipo === 'MANTENIMIENTO' ? await ticketDeEntradaActual(equipo, db) : null),
+            metadata: { paraDeposito: true, ...(data.condicion ? { condicion: data.condicion } : {}) },
+          },
+        },
+      },
+    });
+  });
+}
+
+/** Quita la marca: el equipo sigue donde está y vuelve a tener todas sus acciones. */
+export async function unmarkForDeposit(id: number, usuarioId: number) {
+  return withEquipmentLock(id, async (db) => {
+    const equipo = await db.equipo.findUnique({ where: { id } });
+    if (!equipo) throw new AppError(404, 'Equipo no encontrado');
+    if (!equipo.paraDepositoDesde) throw new AppError(400, 'El equipo no está marcado para depósito');
+
+    return db.equipo.update({
+      where: { id },
+      data: {
+        ...SIN_MARCA_DEPOSITO,
+        historial: {
+          create: {
+            accion: 'CAMBIO_ESTADO',
+            usuarioId,
+            motivo: 'Se quitó la marca para depósito',
+            metadata: { paraDeposito: false },
+          },
+        },
+      },
+    });
+  });
+}
+
+/** Equipos marcados para depósito que todavía no se llevaron, del más viejo al más nuevo. */
+export async function listMarkedForDeposit() {
+  return prisma.equipo.findMany({
+    where: { paraDepositoDesde: { not: null } },
+    select: {
+      id: true,
+      serie: true,
+      modelo: true,
+      condicion: true,
+      paraDepositoDesde: true,
+      paraDepositoMotivo: true,
+      tipoEquipo: { select: { id: true, nombre: true } },
+      template: { select: { nombre: true } },
+      oficina: { select: { id: true, nombre: true, tipo: true } },
+      oficinaAsignada: { select: { id: true, nombre: true, tipo: true } },
+    },
+    orderBy: [{ paraDepositoDesde: 'asc' }, { serie: 'asc' }],
+  });
+}
+
+/**
+ * Día del traslado: pasa al Depósito los equipos marcados que se eligieron.
+ * Cada uno va en su propia transacción: si uno no se puede mover (le quitaron
+ * la marca, se prestó…), los demás se mueven igual y ése vuelve en `omitidos`.
+ */
+export async function sendMarkedToDeposit(ids: number[], comentario: string | undefined, usuarioId: number) {
+  const enviados: number[] = [];
+  const omitidos: { id: number; error: string }[] = [];
+  for (const id of new Set(ids)) {
+    try {
+      await sendToDeposit(id, { comentario }, usuarioId);
+      enviados.push(id);
+    } catch (error) {
+      // Sin oficina Depósito no se puede mover ninguno
+      if (!(error instanceof AppError) || error.statusCode === 409) throw error;
+      omitidos.push({ id, error: error.message });
+    }
+  }
+  return { enviados, omitidos };
+}
+
 /**
  * Equipos físicamente en Stock (disponibles), excluyendo los que están
- * prestados o en servicio externo. Ordenados por antigüedad en stock.
+ * prestados, en servicio externo o marcados para depósito. Ordenados por antigüedad en stock.
  */
 export async function listStock() {
   return prisma.equipo.findMany({
     where: {
       oficina: { tipo: 'STOCK' },
       estado: { notIn: ['PRESTADO', 'EN_SERVICIO_EXTERNO'] },
+      paraDepositoDesde: null,
     },
     select: {
       id: true,
@@ -1079,6 +1219,7 @@ export async function setStockStage(id: number, data: {
     if (equipo.oficina.tipo !== 'STOCK') {
       throw new AppError(400, 'El equipo no está en Stock');
     }
+    rechazarSiVaADeposito(equipo);
     if (equipo.stockEtapa === data.etapa) {
       throw new AppError(400, data.etapa === 'LISTO' ? 'El equipo ya está listo' : 'El equipo ya está a revisar');
     }
@@ -1123,6 +1264,7 @@ export async function setStockReservation(id: number, data: {
     if (equipo.oficina.tipo !== 'STOCK') {
       throw new AppError(400, 'Sólo se pueden reservar equipos que están en Stock');
     }
+    rechazarSiVaADeposito(equipo);
 
     if (data.oficinaId === null) {
       if (!equipo.reservadoParaId) throw new AppError(400, 'El equipo no tiene reserva');

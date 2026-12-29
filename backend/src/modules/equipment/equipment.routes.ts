@@ -18,6 +18,8 @@ import {
   stockReservationSchema,
   sendToStockSchema,
   sendToDepositSchema,
+  markForDepositSchema,
+  sendMarkedToDepositSchema,
   updateEquipmentSchema,
 } from '@proseguit/shared';
 import { z } from 'zod';
@@ -85,6 +87,8 @@ router.get('/types', controller.typesHandler);
 router.get('/next-serie', controller.nextSerieHandler);
 router.get('/stock', controller.stockHandler);
 router.get('/maintenance-tickets', controller.maintenanceTicketsHandler);
+router.get('/deposit-queue', controller.depositQueueHandler);
+router.post('/deposit-queue/send', validate(sendMarkedToDepositSchema), controller.sendMarkedToDepositHandler);
 router.get('/:id', controller.getByIdHandler);
 router.post('/', validate(createEquipmentRequestSchema), controller.createHandler);
 router.put('/:id', validate(updateEquipmentSchema), controller.updateHandler);
@@ -94,6 +98,8 @@ router.post('/:id/exit', validate(sendToSupportSchema), controller.exitHandler);
 router.post('/:id/send-to-service', validate(sendToServiceSchema), controller.sendToServiceHandler);
 router.post('/:id/send-to-stock', validate(sendToStockSchema), controller.sendToStockHandler);
 router.post('/:id/send-to-deposit', validate(sendToDepositSchema), controller.sendToDepositHandler);
+router.post('/:id/deposit-mark', validate(markForDepositSchema), controller.markForDepositHandler);
+router.delete('/:id/deposit-mark', controller.unmarkForDepositHandler);
 router.patch('/:id/stock-stage', validate(stockStageSchema), controller.stockStageHandler);
 router.patch('/:id/stock-reservation', validate(stockReservationSchema), controller.stockReservationHandler);
 router.post('/:id/return-from-service', validate(returnFromServiceSchema), controller.returnFromServiceHandler);
