@@ -141,6 +141,7 @@ Usar en requests protegidos: `Authorization: Bearer <token>`
 
 ### History — Redmine
 - `GET /history/redmine` → `{enabled}`
+- `GET /history/redmine/recent-tickets` → últimos 10 tickets `[{id, subject, estado, autor, creado}]`; 503 sin Redmine configurado, 502 si Redmine falla
 - `POST /history/:id/redmine-ticket` → `{historialId, ticket}`; 503 sin Redmine configurado, 502 si Redmine falla, 409 si el registro no espera ticket, 404 si no existe
 
 ### Integration (`/integration`, sólo con `X-Api-Key`)

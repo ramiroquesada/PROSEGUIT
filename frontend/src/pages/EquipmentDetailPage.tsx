@@ -18,6 +18,7 @@ import LocationCascadeSelect from '../components/LocationCascadeSelect';
 import TypeBadge from '../components/ui/TypeBadge';
 import EditChanges from '../components/EditChanges';
 import { officePath } from '../lib/location-path';
+import TicketPicker from '../components/TicketPicker';
 import styles from './EquipmentDetailPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -1270,15 +1271,9 @@ export default function EquipmentDetailPage() {
                     </label>
                   </div>
                   {action.tieneTicket === 'si' && (
-                    <input
-                      type="text"
-                      name="ticket"
+                    <TicketPicker
                       value={action.ticket}
-                      onChange={handleActionChange}
-                      className={styles.input}
-                      placeholder="Nº de ticket"
-                      aria-label="Nº de ticket"
-                      maxLength={50}
+                      onChange={(ticket) => { setAction((p) => p ? { ...p, ticket } : p); setActionError(''); }}
                       autoFocus
                     />
                   )}

@@ -18,11 +18,12 @@ import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { PENDIENTE_INCLUDE, oficinaDto, setTicket, type HistorialPendiente } from '../integration/integration.service.js';
-import { createRedmineClient, RedmineError, type NuevoIssue, type RedmineClient } from './redmine.client.js';
+import { createRedmineClient, RedmineError, type IssueReciente, type NuevoIssue, type RedmineClient } from './redmine.client.js';
 
 const ASUNTO_MAX = 255;
 export const REINTENTO_MS = 10 * 60_000;
 export const REINTENTO_LOTE = 20;
+export const TICKETS_RECIENTES = 10;
 
 let client: RedmineClient | null = env.redmine.enabled ? createRedmineClient(env.redmine) : null;
 let appPublicUrl = env.appPublicUrl;
@@ -42,6 +43,17 @@ export function configureRedmineForTests(nuevo: RedmineClient | null, url = '', 
 
 export function isRedmineEnabled() {
   return client !== null;
+}
+
+/** Últimos tickets que llegaron a Redmine, para elegir uno sin salir de PROSEGUIT */
+export async function listRecentTickets(): Promise<IssueReciente[]> {
+  if (!client) throw new AppError(503, 'Redmine no está configurado');
+  try {
+    return await client.listRecentIssues(TICKETS_RECIENTES);
+  } catch (error) {
+    if (error instanceof RedmineError) throw new AppError(502, `No se pudieron traer los tickets: ${error.message}`);
+    throw error;
+  }
 }
 
 export function marcaRegistro(historialId: number) {

@@ -71,6 +71,25 @@ export function useRedmineStatus() {
   });
 }
 
+export interface TicketReciente {
+  id: number;
+  subject: string;
+  estado: string;
+  autor: string | null;
+  creado: string;
+}
+
+/** Últimos tickets que llegaron a Redmine. Se piden de nuevo cada vez que se abre la lista */
+export function useRecentRedmineTickets(enabled: boolean) {
+  return useQuery({
+    queryKey: ['history', 'redmine', 'recent-tickets'],
+    queryFn: () => api.get<TicketReciente[]>('/history/redmine/recent-tickets'),
+    enabled,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
 /** Crea ahora el ticket de Redmine de una ENTRADA que quedó pendiente */
 export function useCreateRedmineTicket() {
   const qc = useQueryClient();

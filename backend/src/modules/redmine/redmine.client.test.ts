@@ -44,6 +44,24 @@ describe('createRedmineClient', () => {
     expect(url.searchParams.get('project_id')).toBe('soporte-informatico');
   });
 
+  it('lista los últimos issues del proyecto, del más nuevo al más viejo', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(200, {
+      issues: [
+        { id: 22030, subject: 'No imprime', status: { id: 1, name: 'Nueva' }, author: { id: 4, name: 'Ana Pérez' }, created_on: '2026-12-29T12:00:00Z' },
+        { id: 22029, subject: 'Sin red', status: { id: 5, name: 'Cerrada' }, created_on: '2026-12-29T11:00:00Z' },
+      ],
+    }));
+
+    await expect(createRedmineClient(config, fetchMock).listRecentIssues(10)).resolves.toEqual([
+      { id: 22030, subject: 'No imprime', estado: 'Nueva', autor: 'Ana Pérez', creado: '2026-12-29T12:00:00Z' },
+      { id: 22029, subject: 'Sin red', estado: 'Cerrada', autor: null, creado: '2026-12-29T11:00:00Z' },
+    ]);
+    const { searchParams } = new URL(fetchMock.mock.calls[0][0]);
+    expect(Object.fromEntries(searchParams)).toEqual({
+      project_id: 'soporte-informatico', status_id: '*', sort: 'id:desc', limit: '10',
+    });
+  });
+
   it('devuelve null si no hay issue con ese texto', async () => {
     const client = createRedmineClient(config, vi.fn().mockResolvedValue(respuesta(200, { issues: [] })));
     await expect(client.findIssueBySubject('[PROSEGUIT E10]')).resolves.toBeNull();

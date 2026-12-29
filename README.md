@@ -1,6 +1,6 @@
 <div align="center">
 
-# PROSEGUIT v2.12.1
+# PROSEGUIT v2.13.0
 
 **Sistema de Gestión de Inventario IT**
 
@@ -117,7 +117,7 @@
 | **Hoja de entrega** | Imprimible desde la ficha, con espacio para firmas |
 | **Usuarios y accesos** | Roles ADMIN / TECNICO, registro de accesos, bloqueo tras 5 intentos fallidos, cierre de sesiones |
 | **Auth** | JWT access (15 min) + refresh con rotación; **todas las sesiones vencen a las 00:00** (hora de Uruguay) |
-| **Tickets en Redmine** | Al registrar una ENTRADA sin ticket, PROSEGUIT crea el ticket en Redmine y guarda el número; si Redmine no responde, queda pendiente y se reintenta. Además, una API con clave propia para consultas desde otros sistemas |
+| **Tickets en Redmine** | Al registrar una ENTRADA sin ticket, PROSEGUIT crea el ticket en Redmine y guarda el número; si Redmine no responde, queda pendiente y se reintenta. Si ya hay ticket, se elige entre los últimos 10 de Redmine o se escribe el número. Además, una API con clave propia para consultas desde otros sistemas |
 
 ---
 
@@ -137,7 +137,7 @@
 | **UI** | CSS Modules + nesting nativo + custom properties (sin Tailwind) | — |
 | **Íconos** | Lucide React | — |
 | **Logging** | Pino + request-id | 10.x |
-| **Tests** | Vitest (304 unitarios, 64 de integración) | 4.x |
+| **Tests** | Vitest (307 unitarios, 65 de integración) | 4.x |
 | **Producción** | Docker Compose: PostgreSQL + backend + nginx | — |
 
 **Colores institucionales:** Teal `#00A79D` · Navy `#003366`

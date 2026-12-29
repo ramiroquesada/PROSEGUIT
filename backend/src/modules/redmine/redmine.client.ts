@@ -18,7 +18,18 @@ export interface NuevoIssue {
   description: string;
 }
 
+export interface IssueReciente {
+  id: number;
+  subject: string;
+  estado: string;
+  autor: string | null;
+  /** Fecha de creación, ISO */
+  creado: string;
+}
+
 export interface RedmineClient {
+  /** Los últimos issues del proyecto, del más nuevo al más viejo (también cerrados) */
+  listRecentIssues(limit: number): Promise<IssueReciente[]>;
   /** Id del issue cuyo asunto contiene ese texto (también cerrados), o null */
   findIssueBySubject(texto: string): Promise<number | null>;
   /** Crea el issue y devuelve su id */
@@ -93,6 +104,25 @@ export function createRedmineClient(
       const data = await request<{ issues?: { id: number; subject: string }[] }>(`/issues.json?${params}`);
       const issue = (data.issues ?? []).find((i) => i.subject.includes(texto));
       return issue ? issue.id : null;
+    },
+
+    async listRecentIssues(limit) {
+      const params = new URLSearchParams({
+        project_id: config.project,
+        status_id: '*',
+        sort: 'id:desc',
+        limit: String(limit),
+      });
+      const data = await request<{
+        issues?: { id: number; subject: string; status: { name: string }; author?: { name: string }; created_on: string }[];
+      }>(`/issues.json?${params}`);
+      return (data.issues ?? []).map((i) => ({
+        id: i.id,
+        subject: i.subject,
+        estado: i.status.name,
+        autor: i.author?.name ?? null,
+        creado: i.created_on,
+      }));
     },
 
     async createIssue({ subject, description }) {

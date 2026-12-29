@@ -14,6 +14,9 @@ let siguienteIssue = 90_000;
 const redmine = {
   caido: false,
   findIssueBySubject: vi.fn(async () => null),
+  listRecentIssues: vi.fn(async () => [
+    { id: 22030, subject: 'No imprime', estado: 'Nueva', autor: 'Ana Pérez', creado: '2026-12-29T12:00:00Z' },
+  ]),
   createIssue: vi.fn(async () => {
     if (redmine.caido) throw new RedmineError('Redmine no respondió (simulado)');
     return ++siguienteIssue;
@@ -75,6 +78,13 @@ describe('Redmine — ENTRADA sin ticket', () => {
   it('informa que la creación de tickets está activa', async () => {
     const res = await api.get('/api/v1/history/redmine').set('Authorization', `Bearer ${adminToken}`);
     expect(res.body).toEqual({ enabled: true });
+  });
+
+  it('lista los últimos tickets, sólo con sesión', async () => {
+    const res = await api.get('/api/v1/history/redmine/recent-tickets').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject([{ id: 22030, subject: 'No imprime' }]);
+    expect((await api.get('/api/v1/history/redmine/recent-tickets')).status).toBe(401);
   });
 
   it('crea el ticket al confirmar la ENTRADA y lo guarda en el historial', async () => {

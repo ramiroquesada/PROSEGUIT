@@ -41,6 +41,10 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
+### ✅ Completado (diciembre 29) — v2.13.0 (sin desplegar)
+
+- **Elegir el ticket de una lista** — con "Sí, tiene ticket" (ENTRADA y alta *Vino a reparar*), `components/TicketPicker.tsx` muestra los últimos 10 tickets del proyecto de Redmine (todos los estados, por id descendente) y al elegir uno completa el número. `GET /history/redmine/recent-tickets` → `listRecentTickets` (503 sin Redmine, 502 si falla: queda sólo el campo). Sin caché: se piden cada vez que se abre
+
 ### ✅ Completado (diciembre 28) — v2.12.1
 
 - **Sesión compartida entre pestañas** — cada renovación anula el refresh token anterior, y una pestaña con el token viejo en memoria cerraba la sesión. `api-client.ts` toma de `localStorage` la última sesión guardada antes de renovar (`syncFromStorage`) y, si el servidor la rechaza, espera hasta 1,5 s por si otra pestaña renovó a la vez. Sólo un rechazo (400/401/404) manda al login; red caída o 5xx no. Si en otra pestaña entró otro usuario, recarga. No usa `navigator.locks`: producción va por `http://` y ahí no existe
@@ -128,7 +132,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 | `equipment` | GET list/detail/stock, GET maintenance-tickets (reemplazos), GET export y stock/export (CSV), POST crear, PUT editar, POST transfer/send-to-support/exit/send-to-stock/send-to-deposit/send-to-service/return-from-service, PATCH stock-stage/stock-reservation |
 | `locations` | GET tree (Ciudad › Edificio › Sección › Oficina), POST/PUT/DELETE cities/buildings/sections/offices, PATCH sections/:id/move (a otro edificio), GET offices/:id/move-preview, PATCH offices/:id/move, GET offices/:id/merge-preview, POST offices/:id/merge (unificar) |
 | `dashboard` | GET stats, GET recent-activity, GET alerts |
-| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV), GET redmine (activo?), POST :id/redmine-ticket |
+| `history` | GET list (paginado + filtros), GET by equipoId, GET export (CSV), GET redmine (activo?), GET redmine/recent-tickets (últimos 10), POST :id/redmine-ticket |
 | `loans` | GET list (filtro vencidos), GET export (CSV), GET funcionarios/:ficha, POST crear (devolución prevista), POST return |
 | `licenses` | GET list/summary/detail, POST crear, PUT editar, DELETE (con estado derivado) |
 | `model-templates` | CRUD completo (admin only) |
@@ -201,8 +205,8 @@ npm run db:studio        # Abre Prisma Studio (explorador visual de BD)
 npm run db:seed          # Seed: crea usuarios admin (9999) y técnico (7844)
 
 # Tests
-npm test                 # 304 tests unitarios del backend (no requiere DB)
-cd backend && npm run test:integration  # 64 tests de integración (base temporal; requiere npm run db:up)
+npm test                 # 307 tests unitarios del backend (no requiere DB)
+cd backend && npm run test:integration  # 65 tests de integración (base temporal; requiere npm run db:up)
 npm run release:check    # Versiones + build + unitarios + integración (antes de cada release)
 cd backend && npm run test:watch  # Modo watch durante desarrollo
 
@@ -423,7 +427,7 @@ PROSEGUIT/
 │       │   └── label-sheet.ts         # Geometría de las hojas A4 de 33 etiquetas (mm, grilla, slots)
 │       ├── hooks/                     # Uno por dominio (useEquipment, useLocations, useSupplies, useEquipmentTypes…) + useRowLink, useEscapeKey, usePageTitle
 │       ├── components/layout/         # Sidebar.tsx, Header.tsx, MainLayout.tsx, CommandPalette.tsx (Ctrl+K)
-│       ├── components/                # LocationCascadeSelect.tsx, EditChanges.tsx, dashboard/ (widgets), locations/ (MergeOfficeDialog), supplies/ (modales + tabla de movimientos)
+│       ├── components/                # LocationCascadeSelect.tsx, TicketPicker.tsx, EditChanges.tsx, dashboard/ (widgets), locations/ (MergeOfficeDialog), supplies/ (modales + tabla de movimientos)
 │       ├── components/ui/             # DataTable.tsx (tabla + paginación reutilizable), StatusBadge.tsx, TypeBadge.tsx, ExportButton.tsx
 │       ├── pages/                     # 19 páginas (ver tabla arriba)
 │       └── styles/                    # variables.css, reset.css, globals.css

@@ -7,6 +7,7 @@ import { CONDICION_OPTIONS } from '../lib/equipment-status';
 import { useRedmineStatus } from '../hooks/useHistory';
 import { useToast } from '../lib/feedback';
 import LocationCascadeSelect, { type CascadeValue } from '../components/LocationCascadeSelect';
+import TicketPicker from '../components/TicketPicker';
 import styles from './EquipmentFormPage.module.css';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -392,13 +393,9 @@ export default function EquipmentFormPage() {
                     </label>
                   </div>
                   {rep.tieneTicket === 'si' && (
-                    <input
-                      className={styles.input}
+                    <TicketPicker
                       value={rep.ticket}
-                      onChange={(e) => { setRep((p) => ({ ...p, ticket: e.target.value })); setError(''); }}
-                      placeholder="Nº de ticket"
-                      aria-label="Nº de ticket"
-                      maxLength={50}
+                      onChange={(ticket) => { setRep((p) => ({ ...p, ticket })); setError(''); }}
                     />
                   )}
                   {rep.tieneTicket === 'si' && redmine?.enabled && ticketRedmine && (

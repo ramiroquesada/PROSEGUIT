@@ -13,7 +13,7 @@ import { RedmineError, type RedmineClient } from './redmine.client.js';
 import {
   assertTicketExists, buildIssue, buildNote, commentOnLatestMovement, configureRedmineForTests,
   createTicketForHistory, createTicketForLatestEntrada, ensureTicketForCurrentEntrada,
-  marcaRegistro, retryPendingTickets, tryCreateTicketForHistory,
+  listRecentTickets, marcaRegistro, retryPendingTickets, tryCreateTicketForHistory,
 } from './redmine.service.js';
 
 const mock = prisma as unknown as {
@@ -49,6 +49,7 @@ const registro = (over: Record<string, unknown> = {}) => ({
 function fakeClient(over: Partial<RedmineClient> = {}) {
   return {
     findIssueBySubject: vi.fn().mockResolvedValue(null),
+    listRecentIssues: vi.fn().mockResolvedValue([]),
     createIssue: vi.fn().mockResolvedValue(22021),
     getIssue: vi.fn().mockResolvedValue({ id: 22021, subject: 'x', statusId: 2 }),
     getClosedStatusIds: vi.fn().mockResolvedValue(new Set([5, 6])),
@@ -397,5 +398,21 @@ describe('assertTicketExists', () => {
     await expect(assertTicketExists('HD-12')).resolves.toBeUndefined();
     configureRedmineForTests(fakeClient({ getIssue: vi.fn().mockRejectedValue(new RedmineError('Redmine no respondió')) }));
     await expect(assertTicketExists('22021')).resolves.toBeUndefined();
+  });
+});
+
+describe('listRecentTickets', () => {
+  it('pide los últimos 10', async () => {
+    const client = fakeClient();
+    configureRedmineForTests(client);
+    await expect(listRecentTickets()).resolves.toEqual([]);
+    expect(client.listRecentIssues).toHaveBeenCalledWith(10);
+  });
+
+  it('da 503 sin Redmine configurado y 502 si Redmine falla', async () => {
+    configureRedmineForTests(null);
+    await expect(listRecentTickets()).rejects.toMatchObject({ statusCode: 503 });
+    configureRedmineForTests(fakeClient({ listRecentIssues: vi.fn().mockRejectedValue(new RedmineError('caído')) }));
+    await expect(listRecentTickets()).rejects.toMatchObject({ statusCode: 502 });
   });
 });

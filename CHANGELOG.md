@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.13.0] - 2026-12-29
+
+### Agregado
+
+- **Elegir el ticket de una lista**: al responder "Sí, tiene ticket" en una ENTRADA o en el alta de un equipo que vino a reparar, aparecen los últimos 10 tickets de Redmine (asunto, número, autor, fecha y estado). Se elige con un clic, sin abrir Redmine en otra pestaña; también se puede escribir el número, como hasta ahora. Si Redmine no responde, se avisa y queda el campo para escribirlo.
+
 ## [2.12.1] - 2026-12-28
 
 ### Corregido

@@ -7,7 +7,7 @@ import { ACCION_LABEL } from '../../utils/export-labels.js';
 import { parseDayRange } from '../../utils/day-range.js';
 import { enumValue, nonEmptyString, positiveInt } from '../../utils/query-params.js';
 import { AppError } from '../../middleware/error-handler.js';
-import { createTicketForHistory, isRedmineEnabled } from '../redmine/redmine.service.js';
+import { createTicketForHistory, isRedmineEnabled, listRecentTickets } from '../redmine/redmine.service.js';
 
 function historyFilters(req: Request) {
   return {
@@ -50,6 +50,11 @@ export async function equipmentHistoryHandler(req: Request, res: Response) {
 /** Si PROSEGUIT está configurado para crear tickets en Redmine */
 export async function redmineStatusHandler(_req: Request, res: Response) {
   res.json({ enabled: isRedmineEnabled() });
+}
+
+/** Últimos tickets de Redmine, para elegir el de una ENTRADA */
+export async function recentRedmineTicketsHandler(_req: Request, res: Response) {
+  res.json(await listRecentTickets());
 }
 
 /** Crea ahora el ticket de Redmine de un registro que quedó pendiente */
