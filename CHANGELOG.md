@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de PROSEGUIT se documentan en este archivo. El proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [2.14.1] - 2026-12-31
+
+### Cambiado
+
+- Al marcar un equipo para depósito, o mandarlo desde la ficha, la casilla para comentar en el ticket de Redmine arranca desmarcada: a esa altura ya se entregó el reemplazo y el ticket suele estar cerrado. Se puede tildar a mano. En las demás acciones sigue marcada.
+
 ## [2.14.0] - 2026-12-29
 
 ### Agregado

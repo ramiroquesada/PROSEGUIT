@@ -411,7 +411,10 @@ export default function EquipmentDetailPage() {
       : {};
     const motivo = type === 'reservar' ? (equipo?.reservadoNota ?? '')
       : type === 'deposito' ? (equipo?.paraDepositoMotivo ?? '') : '';
-    setAction({ ...INITIAL_ACTION, type, condicion, motivo, ...reserva });
+    // A depósito se manda después de entregar el reemplazo, con el ticket normalmente
+    // ya cerrado: el comentario se deja sólo si se tilda a mano.
+    const comentarRedmine = type !== 'marcarDeposito' && type !== 'deposito';
+    setAction({ ...INITIAL_ACTION, type, condicion, motivo, comentarRedmine, ...reserva });
     setActionError('');
   }
 
