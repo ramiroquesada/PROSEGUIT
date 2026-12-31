@@ -29,7 +29,8 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 
 ## Estado actual del proyecto (diciembre 2026 · v2.14.1)
 
-> En producción: v2.14.0, **desplegada en la oficina el 29/12/2026** (desde v2.13.0, commit `a486001`; backup previo en `backups/20261229T124002Z-a486001/` del servidor). Migración `20261229000000_para_deposito` aplicada, sin cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1489 equipos, 5068 historial, 49 préstamos).
+> En producción: v2.14.1, **desplegada en la oficina el 31/12/2026** (desde v2.14.0, commit `440eb1f`; backup previo en `backups/20261231T130257Z-440eb1f/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1489 equipos, 5079 historial, 49 préstamos).
+> v2.14.0 se desplegó el 29/12/2026 (desde v2.13.0, commit `a486001`; backup previo en `backups/20261229T124002Z-a486001/` del servidor). Migración `20261229000000_para_deposito` aplicada, sin cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1489 equipos, 5068 historial, 49 préstamos).
 > v2.13.0 se desplegó el 29/12/2026 (desde v2.12.1, commit `a92b40e`; backup previo en `backups/20261229T103125Z-a92b40e/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1488 equipos, 5060 historial, 49 préstamos). El contenedor trae los últimos 10 tickets del Redmine real.
 > v2.12.1 se desplegó el 28/12/2026 (desde v2.12.0, commit `89ee58b`; backup previo en `backups/20261228T124506Z-89ee58b/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1488 equipos, 5056 historial, 49 préstamos). Redmine sigue activo (200).
 > v2.12.0 se desplegó el 22/12/2026 (desde v2.11.1, commit `56c48b3`; backup previo en `backups/20261222T103728Z-56c48b3/` del servidor). Sin migraciones ni cambios en `.env.production`; conteos iguales antes y después (110 oficinas, 79 secciones, 1487 equipos, 5039 historial, 49 préstamos). Redmine sigue activo (200).
@@ -43,7 +44,7 @@ Reemplaza a "seguit v1" (PHP/MySQL).
 > v2.6.0 se desplegó el 09/12/2026 (desde v2.5.0, commit `4b2dd4c`; backup previo en `backups/20261209T110402Z-4b2dd4c/` del servidor). El índice `prestamo_equipo_activo_key` quedó creado.
 > Pendiente: ubicar las oficinas en su edificio y sección reales. Se hace a mano desde la pantalla de Ubicaciones (decisión de Ramiro); el script `reorganizar-ubicaciones` queda disponible pero no se usa.
 
-### ✅ Completado (diciembre 31) — v2.14.1 (sin desplegar)
+### ✅ Completado (diciembre 31) — v2.14.1
 
 - **Depósito sin comentario por defecto** — en la ficha, la casilla `comentarRedmine` arranca desmarcada en `marcarDeposito` y `deposito` (`openAction` en `EquipmentDetailPage`): el reemplazo ya se entregó y el ticket suele estar cerrado. Se puede tildar a mano; el backend no cambia
 
